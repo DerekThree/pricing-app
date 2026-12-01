@@ -1,5 +1,5 @@
 # Pricing App: reconciled with read-only AWS inventory, 2026-09-29.
-# Use deploy/setup.ps1 for ordered lifecycle operations; imports require explicit opt-in.
+# Use deploy/setup.ps1 for ordered lifecycle operations.
 terraform {
   required_version = ">= 1.11.0"
 
@@ -22,15 +22,10 @@ variable "aws_region" {
   type    = string
   default = "us-east-1"
 }
-variable "import_existing" {
-  description = "Opt in to the retained imports after checking their resource IDs."
-  type        = bool
-  default     = false
-}
 variable "allowed_http_cidr" {
   description = "ALB HTTPS allowlist; do not widen without explicit authorization."
   type        = string
-  default     = "130.105.47.225/32"
+  default     = "111.68.48.172/32"
 }
 variable "mock_server_desired_count" {
   type    = number
@@ -73,12 +68,12 @@ variable "dashboard_desired_count" {
 variable "alb_enabled" {
   description = "Create ALB, listener and rule during start; destroy them during stop. Target groups persist."
   type        = bool
-  default     = false
+  default     = true
 }
 variable "rds_state" {
   description = "Desired RDS instance state: available or stopped."
   type        = string
-  default     = "stopped"
+  default     = "available"
   validation {
     condition     = contains(["available", "stopped"], var.rds_state)
     error_message = "rds_state must be available or stopped."
@@ -633,12 +628,6 @@ resource "aws_lb_listener" "https" {
   default_action {
     type             = "forward"
     target_group_arn = aws_lb_target_group.dashboard.arn
-    forward {
-      target_group {
-        arn    = aws_lb_target_group.dashboard.arn
-        weight = 1
-      }
-    }
   }
 }
 resource "aws_lb_listener_rule" "api" {
@@ -720,10 +709,10 @@ resource "aws_ecs_task_definition" "dashboard" {
     mountPoints    = []
     volumesFrom    = []
     systemControls = []
-    environment = var.alb_enabled ? [{
+    environment = [{
       name  = "TRANSACTION_PROCESSOR_WS_URL"
       value = "wss://${local.dashboard_hostname}/api/v1/mock/txn/batches"
-    }] : []
+    }]
     portMappings = [{
       containerPort = 5173
       hostPort      = 5173

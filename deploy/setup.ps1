@@ -208,7 +208,6 @@ function Copy-Repositories {
 }
 
 function Build-LocalImages {
-    Invoke-Native docker @('info') -Capture | Out-Null
     Copy-Repositories
     foreach ($name in $RepoNames) {
         $buildContext = if ($name -in @('pricing-backend', 'pricing-mock-server', 'pricing-engine')) {
@@ -311,20 +310,6 @@ function Invoke-Terraform {
     Invoke-Native terraform (@("-chdir=$Infra") + $Arguments)
 }
 
-function Get-MainCommits {
-    $commits = @{}
-    foreach ($name in $RepoNames) {
-        $commit = Invoke-Native gh @(
-            'api', "repos/$GitHubOwner/$name/git/ref/heads/main", '--jq', '.object.sha'
-        ) -Capture
-        if ($commit -notmatch '^[0-9a-f]{40}$') {
-            throw "GitHub did not return the main commit SHA for $name."
-        }
-        $commits[$name] = $commit
-    }
-    return $commits
-}
-
 function Get-EcrImageDigest {
     param([string]$Name, [string]$Commit)
     $response = Get-AwsJson @(
@@ -363,16 +348,12 @@ function Find-CiImageRun {
 }
 
 function Start-ImageWorkflow {
-    param([string]$Name, [string]$Workflow, [hashtable]$Inputs)
-    $parameters = @(
+    param([string]$Name, [string]$Workflow)
+    $run = Invoke-Native gh @(
         'api', "repos/$GitHubOwner/$Name/actions/workflows/$Workflow/dispatches",
         '--method', 'POST', '-H', 'X-GitHub-Api-Version: 2026-03-10',
         '-f', 'ref=main'
-    )
-    foreach ($key in $Inputs.Keys) {
-        $parameters += @('-f', "inputs[$key]=$($Inputs[$key])")
-    }
-    $run = Invoke-Native gh $parameters -Capture | ConvertFrom-Json
+    ) -Capture | ConvertFrom-Json
     if (-not $run.workflow_run_id) { throw "GitHub did not return the run ID for $Name $Workflow." }
     Write-Host "Started $Name $($Workflow): $($run.html_url)"
     return [string]$run.workflow_run_id
@@ -397,7 +378,7 @@ function Wait-ImageWorkflow {
             }
         }
         if ($run.status -eq 'completed') {
-            if ($run.conclusion -eq 'success') { return }
+            if ($run.conclusion -eq 'success') { return $run }
             throw "$Name $($run.name) finished with $($run.conclusion). See $($run.html_url)."
         }
         Start-Sleep -Seconds 15
@@ -405,32 +386,58 @@ function Wait-ImageWorkflow {
     throw "$Name $($run.name) is still running. See $($run.html_url)."
 }
 
-function Invoke-ServiceDeployment {
-    param([string]$Name, [string]$Commit)
-    $inputs = @{ operation = 'start'; commit_sha = $Commit }
-    if (-not (Get-EcrImageDigest $Name $Commit)) {
-        $ciRun = Find-CiImageRun $Name $Commit
-        if (-not $ciRun) {
-            $ciRun = Start-ImageWorkflow $Name 'ci.yml' @{ commit_sha = $Commit }
-            Wait-ImageWorkflow $Name $ciRun
+function Wait-CiDeploymentRun {
+    param([string]$Name, $CiRun)
+    $title = "Start from CI $($CiRun.id).$($CiRun.run_attempt)"
+    $created = [DateTime]::UtcNow.AddHours(-1).ToString('yyyy-MM-ddTHH:mm:ssZ')
+    $deadline = [DateTime]::UtcNow.AddMinutes(2)
+    do {
+        $runs = Invoke-Native gh @(
+            'api', "repos/$GitHubOwner/$Name/actions/workflows/cd.yml/runs",
+            '--method', 'GET', '-f', 'event=workflow_run', '-f', 'branch=main',
+            '-f', "created=>=$created", '--paginate',
+            '--jq', '.workflow_runs[] | {id, display_title} | @json'
+        ) -Capture
+        foreach ($line in ($runs -split '\r?\n')) {
+            if (-not $line) { continue }
+            $run = $line | ConvertFrom-Json
+            if ($run.display_title -eq $title) { return [string]$run.id }
         }
-        $inputs.ci_run_id = $ciRun
+        Start-Sleep -Seconds 5
+    } while ([DateTime]::UtcNow -lt $deadline)
+    throw "GitHub did not start $Name CD for CI run $($CiRun.id). See $($CiRun.html_url)."
+}
+
+function Invoke-ServiceDeployment {
+    param([string]$Name)
+    $commit = Invoke-Native gh @(
+        'api', "repos/$GitHubOwner/$Name/git/ref/heads/main", '--jq', '.object.sha'
+    ) -Capture
+    if ($commit -notmatch '^[0-9a-f]{40}$') {
+        throw "GitHub did not return the main commit SHA for $Name."
     }
-    $cdRun = Start-ImageWorkflow $Name 'cd.yml' $inputs
-    Wait-ImageWorkflow $Name $cdRun
-    return $cdRun
+    if (-not (Get-EcrImageDigest $Name $commit) -and -not (Find-CiImageRun $Name $commit)) {
+        $ciRunId = Start-ImageWorkflow $Name 'ci.yml'
+        $ciRun = Wait-ImageWorkflow $Name $ciRunId
+        $commit = $ciRun.head_sha
+        $cdRunId = Wait-CiDeploymentRun $Name $ciRun
+    } else {
+        $cdRunId = Start-ImageWorkflow $Name 'cd.yml'
+    }
+    $cdRun = Wait-ImageWorkflow $Name $cdRunId
+    if ($cdRun.event -eq 'workflow_dispatch') { $commit = $cdRun.head_sha }
+    return @{ id = $cdRun.id; commit_sha = $commit }
 }
 
 function Invoke-PeerDeployments {
-    param([hashtable]$Commits)
     $jobs = @()
     try {
         foreach ($name in ($RepoNames | Where-Object { $_ -ne 'pricing-engine' })) {
             $jobs += Start-Job -Name $name -ScriptBlock {
-                param($SetupScript, $Name, $Commit)
+                param($SetupScript, $Name)
                 . $SetupScript
-                Invoke-ServiceDeployment $Name $Commit | Out-Null
-            } -ArgumentList $PSCommandPath, $name, $Commits[$name]
+                Invoke-ServiceDeployment $Name | Out-Null
+            } -ArgumentList $PSCommandPath, $name
         }
         Receive-Job -Job $jobs -Wait -ErrorAction Continue
         $failed = @($jobs | Where-Object State -ne 'Completed')
@@ -578,7 +585,6 @@ function Invoke-AwsOperation {
     $regionVar = "-var=aws_region=$AwsRegion"
     switch ($Operation) {
         'Start' {
-            $commits = Get-MainCommits
             $serviceCounts = @{}
             foreach ($name in @('backend', 'dashboard', 'mock_server', 'engine')) {
                 $service = $status.Services | Where-Object {
@@ -587,9 +593,7 @@ function Invoke-AwsOperation {
                 $serviceCounts[$name] = [int]$service.desiredCount
             }
             Write-Host 'Provision infrastructure and credentials, preserving service counts.'
-            $applyArgs = @(
-                'apply', '-var-file=started.tfvars', '-var=import_existing=false', $regionVar
-            ) + @($serviceCounts.Keys | ForEach-Object {
+            $applyArgs = @('apply', $regionVar) + @($serviceCounts.Keys | ForEach-Object {
                 "-var=$($_)_desired_count=$($serviceCounts[$_])"
             })
             if ($status.Database -notin @('available', 'absent') -and
@@ -606,9 +610,9 @@ function Invoke-AwsOperation {
                 $previousDeploymentId = $previous.id
             }
             try {
-                $engineRun = Invoke-ServiceDeployment 'pricing-engine' $commits['pricing-engine']
-                $engineDeploymentId = Get-EngineDeploymentId $engineRun
-                Wait-EngineDeployment $engineDeploymentId $commits['pricing-engine']
+                $engineRun = Invoke-ServiceDeployment 'pricing-engine'
+                $engineDeploymentId = Get-EngineDeploymentId $engineRun.id
+                Wait-EngineDeployment $engineDeploymentId $engineRun.commit_sha
             } catch {
                 # Cleanup requires the ID from the CD run that changed Engine.
                 if ($serviceCounts.engine -eq 0 -and $engineDeploymentId) {
@@ -634,21 +638,19 @@ function Invoke-AwsOperation {
                 }
                 throw
             }
-            Invoke-PeerDeployments $commits
+            Invoke-PeerDeployments
             Wait-Services
             Write-Host "Dashboard: $AwsAppUrl"
         }
         'Stop' {
             Write-Host 'Stop ECS and RDS and remove the ALB.'
-            $applyArgs = @('apply', '-var=import_existing=false', $regionVar)
+            $applyArgs = @('apply', '-var-file=dormant.tfvars', $regionVar)
             if ($status.Database -eq 'stopped') { $applyArgs += '-var=rds_already_stopped=true' }
             Invoke-Terraform $applyArgs
         }
         'Destroy' {
             Write-Host 'Destroy removes all managed infrastructure, database data, and ECR images.'
-            Invoke-Terraform @(
-                'destroy', '-var-file=started.tfvars', '-var=import_existing=false', $regionVar
-            )
+            Invoke-Terraform @('destroy', $regionVar)
         }
     }
 }

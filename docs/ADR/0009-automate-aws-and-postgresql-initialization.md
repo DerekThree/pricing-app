@@ -28,9 +28,12 @@ migration path as AWS.
 
 AWS Start leaves an already-running application unchanged. With the state bucket in place,
 one Terraform apply provisions infrastructure and credentials, creates or resumes RDS, and
-preserves each ECS service's desired count. PowerShell dispatches CD for the recorded Engine
-`main` commit and waits for the resulting ECS deployment to become healthy before dispatching
-CD for the other three repositories. CD reuses images from ECR or publishes CI-built images.
+preserves each ECS service's desired count. PowerShell dispatches Engine CD and waits for the
+resulting ECS deployment to become healthy before dispatching CD for the other three repositories.
+Manual CD on `main` requests Start and selects the head commit when dispatched.
+CD reuses the selected image from ECR or finds and publishes the matching CI artifact.
+When Start needs a build, PowerShell dispatches CI and waits for the CD run it triggers.
+CD treats a successful manual CI run on `main` as Start.
 Explicit Start authorizes CD to raise a stopped service's desired count to one. A push to
 `main` publishes the image and redeploys the service only when its desired count is positive.
 

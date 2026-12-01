@@ -133,16 +133,16 @@ workflows in all four repositories. Use `gh auth login` to sign in.
 
 Terraform configuration lives in `deploy/aws/`; S3 state configuration lives in
 `deploy/aws/bootstrap/`. Start returns without changes when the application is already running.
-Start records the current commit on `main` in each repository and uses one Terraform apply with
-the state bucket in place.
+With the state bucket in place, startup uses one Terraform apply.
 
 1. Terraform prepares RDS, the ALB and its DNS alias, ECR, and AWS credentials. It preserves
    each ECS service's desired count.
 2. PowerShell dispatches Engine CD, then waits for that deployment to pass Engine's
    `/openapi.yaml` health check. It then dispatches CD for the other three services in parallel.
-3. Each CD pipeline reuses the commit's ECR image when available. Otherwise, PowerShell passes
-   the matching CI artifact, dispatching CI if it needs to build one. For explicit Start, CD
-   raises a stopped service's desired count to one and preserves any positive count.
+3. Manual CD on `main` requests Start and selects the head commit when dispatched. It
+   reuses that commit's ECR image or finds the matching CI artifact. If neither is available,
+   PowerShell dispatches CI and waits for the CD run it triggers. CD treats a successful
+   manual CI run on `main` as Start and raises a stopped service's desired count to one.
 
 A push to `main` publishes the image and redeploys a running service. A stopped service stays
 at zero until explicit Start.
