@@ -256,7 +256,8 @@ function Start-Local {
     $envPath = Join-Path $Local '.env'
     $credentialKeys = @(
         'POSTGRES_PASSWORD', 'BACKEND_PASSWORD', 'ENGINE_PASSWORD', 'ACCOUNT_PASSWORD',
-        'MOCK_SERVER_PASSWORD', 'RECOMMENDATION_PASSWORD', 'TXN_PROCESSOR_PASSWORD'
+        'MOCK_SERVER_PASSWORD', 'RECOMMENDATION_PASSWORD', 'TXN_PROCESSOR_PASSWORD',
+        'INVITATION_KEY'
     )
     if (-not (Test-Path -LiteralPath $envPath)) {
         $lines = $credentialKeys | ForEach-Object { "$_=$(New-Password)" }
@@ -270,9 +271,14 @@ function Start-Local {
         } finally {
             $stream.Dispose()
         }
-        Write-Host "Database credentials saved to $envPath"
+        Write-Host "Local credentials saved to $envPath"
     }
     $environment = Get-Content -LiteralPath $envPath
+    if (-not ($environment -match '^\s*INVITATION_KEY\s*=')) {
+        $invitationKey = "INVITATION_KEY=$(New-Password)"
+        Add-Content -LiteralPath $envPath -Value "`r`n$invitationKey"
+        $environment += $invitationKey
+    }
     foreach ($key in $credentialKeys) {
         if (-not ($environment -match "^\s*$key\s*=\s*\S+")) {
             throw "$envPath must contain a nonempty $key."
@@ -291,7 +297,8 @@ function Start-Local {
         }
     }
     $path = $Local.Replace("'", "''")
-    $compose = "docker compose --project-directory '$path' --env-file '$path\.env' " +
+    $compose = '$env:INVITATION_KEY = $null' + "`r`n" +
+        "docker compose --project-directory '$path' --env-file '$path\.env' " +
         "-f '$path\compose.yaml' up --no-build"
     Open-Terminal 'Pricing app' $compose
     Write-Host 'Waiting for the local Docker containers to start...'
@@ -656,14 +663,36 @@ function Invoke-AwsOperation {
 }
 
 function New-Invitation {
-    param([string]$Reference)
+    param([string]$Reference, [switch]$LocalDocker)
     if ([string]::IsNullOrWhiteSpace($Reference)) { throw 'Reference is required.' }
 
-    $secret = Get-AwsJson @('secretsmanager', 'get-secret-value', '--secret-id',
-        'pricing-app/invitation-key')
+    if ($LocalDocker) {
+        $envPath = Join-Path $Local '.env'
+        if (-not (Test-Path -LiteralPath $envPath)) {
+            throw 'Start the app in local Docker to generate deploy/local/.env.'
+        }
+        $entry = Select-String -LiteralPath $envPath -Pattern '^\s*INVITATION_KEY\s*=\s*(.*)$' |
+            Select-Object -Last 1
+        if (-not $entry) { throw 'Set INVITATION_KEY in deploy/local/.env.' }
+        $key = $entry.Matches[0].Groups[1].Value.Trim()
+        if ($key -match '^(?:"(?<key>[^"]*)"|''(?<key>[^'']*)'')') {
+            $key = $Matches.key
+        } else {
+            $key = $key -replace '\s+#.*$', ''
+        }
+        if ([string]::IsNullOrWhiteSpace($key)) {
+            throw 'Set INVITATION_KEY in deploy/local/.env.'
+        }
+        $backendUrl = 'http://localhost:8080'
+    } else {
+        $secret = Get-AwsJson @('secretsmanager', 'get-secret-value', '--secret-id',
+            'pricing-app/invitation-key')
+        $key = $secret.SecretString
+        $backendUrl = $AwsAppUrl
+    }
     $request = @{ reference = $Reference } | ConvertTo-Json -Compress
-    $response = Invoke-RestMethod -Method Post -Uri "$AwsAppUrl/api/v1/invitations/create" `
-        -Headers @{ Authorization = "Bearer $($secret.SecretString)" } `
+    $response = Invoke-RestMethod -Method Post -Uri "$backendUrl/api/v1/invitations/create" `
+        -Headers @{ Authorization = "Bearer $key" } `
         -ContentType 'application/json; charset=utf-8' -Body $request
     $response.url
 }
@@ -685,6 +714,7 @@ function Show-Menu {
         4 = @('aws', 'terraform')
         5 = @('aws', 'terraform')
         6 = @('aws')
+        7 = @()
     }
     $labels = @{
         1 = 'Only clone repos'
@@ -693,9 +723,10 @@ function Show-Menu {
         4 = 'Stop app in AWS'
         5 = 'Destroy infra in AWS'
         6 = 'Create invitation'
+        7 = 'Create invitation for local Docker'
     }
     $reasons = @{}
-    foreach ($number in 1..6) {
+    foreach ($number in 1..7) {
         $missing = @($requirements[$number] | Where-Object { -not $available[$_] })
         if ($missing.Count) { $reasons[$number] = "$($missing -join ', ') missing" }
     }
@@ -755,7 +786,7 @@ function Show-Menu {
         elseif (-not $reasons[2]) { 2 }
         else { 0 }
     Write-Host ''
-    foreach ($number in 1..6) {
+    foreach ($number in 1..7) {
         $line = "$number. $($labels[$number])"
         if ($reasons[$number]) {
             Write-Host "$line ($($reasons[$number]))" -ForegroundColor DarkGray
@@ -777,9 +808,9 @@ if ($MyInvocation.InvocationName -ne '.') {
             break
         }
         try {
-            $selection = Read-Host 'Choose 1-6, or Q to quit'
+            $selection = Read-Host 'Choose 1-7, or Q to quit'
             if ($selection -eq 'q') { break }
-            if ($selection -notmatch '^[1-6]$') { continue }
+            if ($selection -notmatch '^[1-7]$') { continue }
             $number = [int]$selection
             if ($disabled[$number]) {
                 Write-Host $disabled[$number]
@@ -792,6 +823,7 @@ if ($MyInvocation.InvocationName -ne '.') {
                 4 { Invoke-AwsOperation Stop }
                 5 { Invoke-AwsOperation Destroy }
                 6 { New-Invitation (Read-Host 'Reference') }
+                7 { New-Invitation (Read-Host 'Reference') -LocalDocker }
             }
         } catch {
             Write-Host $_.Exception.Message -ForegroundColor Red

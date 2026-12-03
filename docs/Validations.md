@@ -14,6 +14,7 @@
 
 | Validation | UI | API contract | Backend logic | Status and Error message | DB |
 |---|---|---|---|---|---|
+| An invitation token has the expected format and matches an unexpired invitation | No | Yes | Yes | 401 — `Invitation is invalid or expired` | No |
 | Record codes are 1–25 uppercase letters/digits | Yes | Yes | No | 400 — `branchCode must match "^[A-Z0-9]{1,25}$"` | Partial — only length/not-null/unique are enforced |
 | Record names are non-empty and at most 100 characters | Yes | Yes | No | 400 — `branchName size must be between 1 and 100` | Partial — not-null and maximum length; blank strings are valid |
 | Branch state is two uppercase letters | Yes | Yes | No | 400 — `state must match "^[A-Z]{2}$"` | Partial — only length is enforced |

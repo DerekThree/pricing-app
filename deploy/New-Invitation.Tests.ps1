@@ -13,7 +13,12 @@ Describe 'New-Invitation' {
     function Invoke-RestMethod {
         param($Method, $Uri, $Headers, $Body)
         $httpRequests.Add($PSBoundParameters)
-        [pscustomobject]@{ url = 'https://www.flasearell.com/?invitation=test-token' }
+        $dashboard = if ($Uri -like 'http://localhost:*') {
+            'http://localhost:5173'
+        } else {
+            'https://www.flasearell.com'
+        }
+        [pscustomobject]@{ url = "$dashboard/?invitation=test-token" }
     }
 
     BeforeEach {
@@ -42,5 +47,24 @@ Describe 'New-Invitation' {
         { New-Invitation ' ' } | Should Throw 'Reference is required.'
         $awsRequests.Count | Should Be 0
         $httpRequests.Count | Should Be 0
+    }
+
+    It 'uses the local env file and Backend when creating a local invitation' {
+        $Local = $TestDrive
+        Set-Content -LiteralPath (Join-Path $Local '.env') -Value @(
+            'BACKEND_PASSWORD=database-password'
+            'INVITATION_KEY="test local key" # owner key'
+        )
+
+        $result = New-Invitation 'local application' -LocalDocker
+
+        $result | Should Be 'http://localhost:5173/?invitation=test-token'
+        $awsRequests.Count | Should Be 0
+        $httpRequests.Count | Should Be 1
+        $http = $httpRequests[0]
+        $http.Uri | Should Be 'http://localhost:8080/api/v1/invitations/create'
+        $http.Method | Should Be 'Post'
+        $http.Headers.Authorization | Should Be 'Bearer test local key'
+        (ConvertFrom-Json $http.Body).reference | Should Be 'local application'
     }
 }

@@ -28,6 +28,8 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/pricingdb
       SPRING_DATASOURCE_USERNAME: pricingdb_backend
       SPRING_DATASOURCE_PASSWORD: ${BACKEND_PASSWORD:?Set BACKEND_PASSWORD in deploy/local/.env}
+      INVITATION_KEY: ${INVITATION_KEY:?Set INVITATION_KEY in deploy/local/.env}
+      DASHBOARD_ORIGIN: http://localhost:5173
     ports:
       - "8080:8080"
     depends_on:

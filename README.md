@@ -54,6 +54,7 @@ cd .\pricing-backend
 $env:SPRING_DATASOURCE_URL = 'jdbc:postgresql://localhost:5432/pricingdb'
 $env:SPRING_DATASOURCE_USERNAME = 'pricinguser'
 $env:SPRING_DATASOURCE_PASSWORD = Read-Host 'Pricing Store password'
+.\mvnw.cmd -f invitation-auth/pom.xml clean install
 .\mvnw.cmd spring-boot:run
 ```
 
@@ -82,8 +83,10 @@ From the main repository:
 .\deploy\setup.ps1
 ```
 
-Choose **Start app in local Docker**. The script generates separate database passwords in
-`deploy/local/.env`, builds the application images, and opens one terminal with the Compose logs.
+Choose **Start app in local Docker**. The script generates the database passwords and owner
+API key in `deploy/local/.env`, builds the application images, and opens a Compose terminal.
+Choose **7. Create invitation for local Docker**, enter a reference, and open the link printed
+by the script. Select **Enter App** to open Welcome.
 On the first run after conversion, it replaces the old separately managed application containers.
 The shared Compose project uses a new PostgreSQL volume; the old volume is not reused.
 
@@ -105,8 +108,9 @@ PostgreSQL creates `pricingdb` and the privileged `pricinguser` login. On every 
 the Engine reuses the Pricing Store URL with that login to create `accountdb` and
 `recommendationdb`, run all three stores' Flyway migrations, and grant the separate runtime
 logins their permissions. Backend and Mock Server production Flyway are disabled.
-Set all seven passwords from `.env.example` in `.env`;
-only `POSTGRES_PASSWORD` belongs to the privileged initialization login.
+For manual Compose startup, set all seven passwords and a random `INVITATION_KEY` in `.env`.
+Leave `INVITATION_KEY` unset in the shell so Compose uses the same file value as option 7.
+The privileged initialization login uses `POSTGRES_PASSWORD`.
 To discard local database data and initialize again:
 
 ```powershell
