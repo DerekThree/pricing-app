@@ -22,6 +22,18 @@ Endpoint families are:
 
 See [[02 Architecture/API Contract]] before changing any endpoint or payload.
 
+## Create invitations from PowerShell
+
+Run `./deploy/setup.ps1` from the workspace root, select **Create invitation**, and enter a
+reference. The AWS CLI credentials need
+`secretsmanager:GetSecretValue` for `pricing-app/invitation-key`. The command sends the key
+as a Bearer credential to `POST /api/v1/invitations/create` and prints the Dashboard HTTPS link.
+Backend receives `INVITATION_KEY` and `DASHBOARD_ORIGIN` through its ECS task
+definition. The Engine migration creates the invitation table and grants Backend insert access.
+
+The Backend OpenAPI contract documents invitation creation, listing, revocation, and entry.
+Swagger UI at `/docs` loads the served `/openapi.yaml` contract.
+
 ## Pricing data feature shape
 
 Most pricing data packages use the same roles:

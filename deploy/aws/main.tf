@@ -237,6 +237,18 @@ resource "aws_secretsmanager_secret_version" "backend_password" {
   })
   secret_string_wo_version = 1
 }
+ephemeral "random_password" "invitation_key" {
+  length  = 43
+  special = false
+}
+resource "aws_secretsmanager_secret" "invitation_key" {
+  name = "pricing-app/invitation-key"
+}
+resource "aws_secretsmanager_secret_version" "invitation_key" {
+  secret_id                = aws_secretsmanager_secret.invitation_key.id
+  secret_string_wo         = ephemeral.random_password.invitation_key.result
+  secret_string_wo_version = 1
+}
 resource "aws_secretsmanager_secret" "pricingdb_engine_password" {
   name                    = "pricing-app/pricingdb-engine-password"
   recovery_window_in_days = 0
@@ -402,6 +414,7 @@ resource "aws_iam_role_policy" "execution_secret" {
       Resource = [
         aws_db_instance.pricing.master_user_secret[0].secret_arn,
         aws_secretsmanager_secret.backend_password.arn,
+        aws_secretsmanager_secret.invitation_key.arn,
         aws_secretsmanager_secret.account_password.arn,
         aws_secretsmanager_secret.recommendation_password.arn,
         aws_secretsmanager_secret.pricingdb_engine_password.arn,
@@ -665,12 +678,19 @@ resource "aws_ecs_task_definition" "backend" {
     }]
     environment = [
       { name = "SPRING_DATASOURCE_USERNAME", value = "pricingdb_backend" },
-      { name = "SPRING_DATASOURCE_URL", value = format("jdbc:postgresql://%s:%s/%s", aws_db_instance.pricing.address, aws_db_instance.pricing.port, aws_db_instance.pricing.db_name) }
+      { name = "SPRING_DATASOURCE_URL", value = format("jdbc:postgresql://%s:%s/%s", aws_db_instance.pricing.address, aws_db_instance.pricing.port, aws_db_instance.pricing.db_name) },
+      { name = "DASHBOARD_ORIGIN", value = "https://${local.dashboard_hostname}" }
     ]
-    secrets = [{
-      name      = "SPRING_DATASOURCE_PASSWORD"
-      valueFrom = format("%s:password::", aws_secretsmanager_secret.backend_password.arn)
-    }]
+    secrets = [
+      {
+        name      = "SPRING_DATASOURCE_PASSWORD"
+        valueFrom = format("%s:password::", aws_secretsmanager_secret.backend_password.arn)
+      },
+      {
+        name      = "INVITATION_KEY"
+        valueFrom = aws_secretsmanager_secret.invitation_key.arn
+      }
+    ]
     healthCheck = {
       command     = ["CMD", "curl", "--fail", "--silent", "http://localhost:8080/actuator/health"]
       interval    = 30
@@ -771,7 +791,8 @@ resource "aws_ecs_service" "backend" {
   depends_on = [
     aws_lb_listener_rule.api,
     aws_iam_role_policy.execution_secret,
-    aws_secretsmanager_secret_version.backend_password
+    aws_secretsmanager_secret_version.backend_password,
+    aws_secretsmanager_secret_version.invitation_key
   ]
 }
 resource "aws_ecs_service" "dashboard" {

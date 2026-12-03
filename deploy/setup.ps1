@@ -655,6 +655,19 @@ function Invoke-AwsOperation {
     }
 }
 
+function New-Invitation {
+    param([string]$Reference)
+    if ([string]::IsNullOrWhiteSpace($Reference)) { throw 'Reference is required.' }
+
+    $secret = Get-AwsJson @('secretsmanager', 'get-secret-value', '--secret-id',
+        'pricing-app/invitation-key')
+    $request = @{ reference = $Reference } | ConvertTo-Json -Compress
+    $response = Invoke-RestMethod -Method Post -Uri "$AwsAppUrl/api/v1/invitations/create" `
+        -Headers @{ Authorization = "Bearer $($secret.SecretString)" } `
+        -ContentType 'application/json; charset=utf-8' -Body $request
+    $response.url
+}
+
 function Show-Menu {
     $available = @{}
     foreach ($cli in @('git', 'docker', 'aws', 'terraform', 'gh')) {
@@ -671,6 +684,7 @@ function Show-Menu {
         3 = @('aws', 'terraform', 'gh')
         4 = @('aws', 'terraform')
         5 = @('aws', 'terraform')
+        6 = @('aws')
     }
     $labels = @{
         1 = 'Only clone repos'
@@ -678,9 +692,10 @@ function Show-Menu {
         3 = 'Start app in AWS'
         4 = 'Stop app in AWS'
         5 = 'Destroy infra in AWS'
+        6 = 'Create invitation'
     }
     $reasons = @{}
-    foreach ($number in 1..5) {
+    foreach ($number in 1..6) {
         $missing = @($requirements[$number] | Where-Object { -not $available[$_] })
         if ($missing.Count) { $reasons[$number] = "$($missing -join ', ') missing" }
     }
@@ -740,7 +755,7 @@ function Show-Menu {
         elseif (-not $reasons[2]) { 2 }
         else { 0 }
     Write-Host ''
-    foreach ($number in 1..5) {
+    foreach ($number in 1..6) {
         $line = "$number. $($labels[$number])"
         if ($reasons[$number]) {
             Write-Host "$line ($($reasons[$number]))" -ForegroundColor DarkGray
@@ -762,9 +777,9 @@ if ($MyInvocation.InvocationName -ne '.') {
             break
         }
         try {
-            $selection = Read-Host 'Choose 1-5, or Q to quit'
+            $selection = Read-Host 'Choose 1-6, or Q to quit'
             if ($selection -eq 'q') { break }
-            if ($selection -notmatch '^[1-5]$') { continue }
+            if ($selection -notmatch '^[1-6]$') { continue }
             $number = [int]$selection
             if ($disabled[$number]) {
                 Write-Host $disabled[$number]
@@ -776,6 +791,7 @@ if ($MyInvocation.InvocationName -ne '.') {
                 3 { Invoke-AwsOperation Start }
                 4 { Invoke-AwsOperation Stop }
                 5 { Invoke-AwsOperation Destroy }
+                6 { New-Invitation (Read-Host 'Reference') }
             }
         } catch {
             Write-Host $_.Exception.Message -ForegroundColor Red

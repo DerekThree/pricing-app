@@ -76,6 +76,13 @@ The authoritative database for pricing data, including Products, Branches, Regio
 Pricing Plan Fees, Eligibility Reasons, and Account Attribute definitions. The pricing backend writes
 this data; the Pricing Engine reads it.
 
+### Invitation
+
+A reusable link for one job application. Its Pricing Store record contains the reference,
+token hash, UTC expiration time, revocation state, and the latest access timestamp. A timestamp
+indicates a visit through the invitation. A null timestamp means Never. Invitations expire 90
+days after creation by default.
+
 ### Account Store
 
 The upstream database holding account records supplied by the Mock Account Processor and their

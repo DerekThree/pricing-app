@@ -52,6 +52,13 @@
 | A condition value is a string, number, or boolean | Yes | Yes | Yes | 400 — `Condition value must be a string, number, or boolean` | No |
 | A Branch, Product, Region, Fee, Account Attribute, or Eligibility Reason cannot be deleted while referenced | No | No | Yes | 409 — `This <record> is used by <referencing record> with code <code>. Please update the <referencing record> first.` | Yes |
 
+## PowerShell / Backend — Invitations
+
+| Validation | PowerShell | Backend | HTTP status |
+|---|---|---|---|
+| Creation requires a nonblank reference | Menu input validation | Jakarta `@NotBlank` | 400 |
+| Creation requires the configured owner key in the Bearer authorization header | Retrieves the key from Secrets Manager | Spring Security | 401 |
+
 ## Mock Account Processor — Account Store
 
 | Validation | API contract | Processor logic | Status and Error message | DB |
