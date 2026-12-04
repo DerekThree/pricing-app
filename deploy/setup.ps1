@@ -661,6 +661,20 @@ function New-Invitation {
     param([string]$Reference, [switch]$LocalDocker)
     if ([string]::IsNullOrWhiteSpace($Reference)) { throw 'Reference is required.' }
 
+    $response = Invoke-InvitationRequest 'create' @{ reference = $Reference } `
+        -LocalDocker:$LocalDocker
+    $response.url
+}
+
+function Remove-Invitation {
+    param([guid]$Id, [switch]$LocalDocker)
+
+    $null = Invoke-InvitationRequest 'delete' @{ id = $Id.ToString() } -LocalDocker:$LocalDocker
+}
+
+function Invoke-InvitationRequest {
+    param([string]$Operation, [hashtable]$Payload, [switch]$LocalDocker)
+
     if ($LocalDocker) {
         $envPath = Join-Path $Local '.env'
         if (-not (Test-Path -LiteralPath $envPath)) {
@@ -685,11 +699,10 @@ function New-Invitation {
         $key = $secret.SecretString
         $backendUrl = $AwsAppUrl
     }
-    $request = @{ reference = $Reference } | ConvertTo-Json -Compress
-    $response = Invoke-RestMethod -Method Post -Uri "$backendUrl/api/v1/invitations/create" `
+    $request = $Payload | ConvertTo-Json -Compress
+    Invoke-RestMethod -Method Post -Uri "$backendUrl/api/v1/invitations/$Operation" `
         -Headers @{ Authorization = "Bearer $key" } `
         -ContentType 'application/json; charset=utf-8' -Body $request
-    $response.url
 }
 
 function Show-Menu {
@@ -710,6 +723,8 @@ function Show-Menu {
         5 = @('aws', 'terraform')
         6 = @('aws')
         7 = @()
+        8 = @('aws')
+        9 = @()
     }
     $labels = @{
         1 = 'Only clone repos'
@@ -719,9 +734,11 @@ function Show-Menu {
         5 = 'Destroy infra in AWS'
         6 = 'Create invitation'
         7 = 'Create invitation for local Docker'
+        8 = 'Delete invitation for AWS'
+        9 = 'Delete invitation for local Docker'
     }
     $reasons = @{}
-    foreach ($number in 1..7) {
+    foreach ($number in 1..9) {
         $missing = @($requirements[$number] | Where-Object { -not $available[$_] })
         if ($missing.Count) { $reasons[$number] = "$($missing -join ', ') missing" }
     }
@@ -781,7 +798,7 @@ function Show-Menu {
         elseif (-not $reasons[2]) { 2 }
         else { 0 }
     Write-Host ''
-    foreach ($number in 1..7) {
+    foreach ($number in 1..9) {
         $line = "$number. $($labels[$number])"
         if ($reasons[$number]) {
             Write-Host "$line ($($reasons[$number]))" -ForegroundColor DarkGray
@@ -803,9 +820,9 @@ if ($MyInvocation.InvocationName -ne '.') {
             break
         }
         try {
-            $selection = Read-Host 'Choose 1-7, or Q to quit'
+            $selection = Read-Host 'Choose 1-9, or Q to quit'
             if ($selection -eq 'q') { break }
-            if ($selection -notmatch '^[1-7]$') { continue }
+            if ($selection -notmatch '^[1-9]$') { continue }
             $number = [int]$selection
             if ($disabled[$number]) {
                 Write-Host $disabled[$number]
@@ -819,6 +836,8 @@ if ($MyInvocation.InvocationName -ne '.') {
                 5 { Invoke-AwsOperation Destroy }
                 6 { New-Invitation (Read-Host 'Reference') }
                 7 { New-Invitation (Read-Host 'Reference') -LocalDocker }
+                8 { Remove-Invitation (Read-Host 'Invitation ID') }
+                9 { Remove-Invitation (Read-Host 'Invitation ID') -LocalDocker }
             }
         } catch {
             Write-Host $_.Exception.Message -ForegroundColor Red

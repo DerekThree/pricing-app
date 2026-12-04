@@ -742,7 +742,7 @@ resource "aws_ecs_task_definition" "dashboard" {
     volumesFrom    = []
     systemControls = []
     environment = [{
-      name  = "TRANSACTION_PROCESSOR_WS_URL"
+      name  = "TXN_PROCESSOR_WS_URL"
       value = "wss://${local.dashboard_hostname}/api/v1/mock/txn/batches"
     }]
     portMappings = [{

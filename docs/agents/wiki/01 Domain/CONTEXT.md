@@ -79,12 +79,13 @@ this data; the Pricing Engine reads it.
 ### Invitation
 
 A reusable link for one job application. Its Pricing Store record contains the reference,
-token hash, UTC expiration time, revocation state, and the latest access timestamp. A timestamp
+token hash, UTC expiration time, and the latest access timestamp. A timestamp
 indicates a visit through the invitation. A null timestamp means Never. Invitations expire 90
 days after creation by default.
 The Pricing Backend and Mock Server check the invitation cookie against the Pricing Store
 on each protected request. A valid invitation grants access to shared pricing and simulator
-workflows.
+workflows. Deleting an invitation removes its Pricing Store record and invalidates its link and
+cookies. Other invitations remain valid until they expire or are deleted.
 
 ### Account Store
 

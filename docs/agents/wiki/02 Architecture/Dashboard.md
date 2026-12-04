@@ -101,7 +101,7 @@ After a lost connection, the wrapper reconnects automatically for future live re
 `npm run generate:transaction-batch` cleans and generates `app/generated/transactionProcessor/` from
 the Mock Server schema referenced by its AsyncAPI contract. Dashboard CI checks out that schema
 before generating the models for typechecking, browser tests, and the Docker image build.
-The Dashboard ECS task sets `TRANSACTION_PROCESSOR_WS_URL` to the existing HTTP ALB's `ws://` URL
+The Dashboard ECS task sets `TXN_PROCESSOR_WS_URL` to the existing HTTP ALB's `ws://` URL
 under `/api/v1/mock/*`. The container writes it to `/config.js` at startup. Unset production
 configuration uses the Dashboard's current host and matching WS/WSS protocol.
 `TXN_PROCESSOR_WS_RECONNECT_DELAY_MS` uses the same configuration pattern and defaults to 1,000 ms.

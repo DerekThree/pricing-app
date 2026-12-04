@@ -194,7 +194,7 @@ for one RDS PostgreSQL instance. The existing ALB HTTP allowlist is retained.
   that endpoint through private Cloud Map DNS.
 - The ALB sends other `/api/v1/mock/*` traffic to `pricing-mock-server-tg` on port 8081 at
   priority 2, including the WebSocket upgrade for `/api/v1/mock/txn/batches`.
-- The Dashboard ECS task publishes `TRANSACTION_PROCESSOR_WS_URL` in `/config.js` as
+- The Dashboard ECS task publishes `TXN_PROCESSOR_WS_URL` in `/config.js` as
   `wss://<Dashboard hostname>/api/v1/mock/txn/batches`.
 - The general `/api/*` rule sends Backend requests to `pricing-backend-tg` on port 8080
   with priority 3.

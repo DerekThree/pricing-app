@@ -14,8 +14,8 @@
 
 | Validation | UI | API contract | Backend logic | Status and Error message | DB |
 |---|---|---|---|---|---|
-| An invitation token has the expected format and matches an unexpired invitation | No | Yes | Yes | 401 — `Invitation is invalid or expired` | No |
-| A protected Pricing Backend request has a valid invitation cookie matching an unexpired invitation | No | Yes | Yes | 401 — `Unauthorized` | No |
+| An invitation token has the expected format and matches an existing, unexpired invitation | No | Yes | Yes | 401 — `Invitation is invalid or expired` | No |
+| A protected Pricing Backend request has a valid invitation cookie matching an existing, unexpired invitation | No | Yes | Yes | 401 — `Unauthorized` | No |
 | Record codes are 1–25 uppercase letters/digits | Yes | Yes | No | 400 — `branchCode must match "^[A-Z0-9]{1,25}$"` | Partial — only length/not-null/unique are enforced |
 | Record names are non-empty and at most 100 characters | Yes | Yes | No | 400 — `branchName size must be between 1 and 100` | Partial — not-null and maximum length; blank strings are valid |
 | Branch state is two uppercase letters | Yes | Yes | No | 400 — `state must match "^[A-Z]{2}$"` | Partial — only length is enforced |
@@ -59,13 +59,15 @@
 | Validation | PowerShell | Backend | HTTP status |
 |---|---|---|---|
 | Creation requires a nonblank reference | Menu input validation | Jakarta `@NotBlank` | 400 |
-| Creation requires the configured owner key in the Bearer authorization header | Retrieves the key from Secrets Manager | Spring Security | 401 |
+| Creation and deletion require the configured owner key in the Bearer authorization header | Reads the AWS Secrets Manager or local Docker key | Spring Security | 401 |
+| Deletion requires an invitation UUID | Prompts for the invitation ID | Jakarta validation and JSON decoding | 400 |
+| Deletion requires an existing invitation ID | Displays the Backend error | Pricing Store deletion by ID | 404 |
 
 ## Mock Account Processor — Account Store
 
 | Validation | API contract | Processor logic | Status and Error message | DB |
 | --- | --- | --- | --- | --- |
-| A protected Mock Server request, including the Transaction Processor WebSocket handshake, has a valid cookie matching an unexpired invitation | Yes | Yes | 401 — `UNAUTHORIZED`, `Unauthorized` | No |
+| A protected Mock Server request, including the Transaction Processor WebSocket handshake, has a valid cookie matching an existing, unexpired invitation | Yes | Yes | 401 — `UNAUTHORIZED`, `Unauthorized` | No |
 | Submission body matches the request schema | Yes | No | 400 — `INVALID_BATCH`, `Request body is malformed` | No |
 | Submission collections contain no null items | Yes | Yes | 400 — `INVALID_BATCH`, `<Collection> must not contain null items: <path>` | No |
 | Required submission fields are present | Yes | No | 400 — `INVALID_BATCH`, `<fieldPath> must not be null` | Yes |

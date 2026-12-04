@@ -32,10 +32,16 @@ Backend receives `INVITATION_KEY` and `DASHBOARD_ORIGIN` through its ECS task
 definition. For local Docker, choose **7. Create invitation for local Docker**. PowerShell reads
 the owner key from `deploy/local/.env`, calls local Backend, and prints the local Dashboard link.
 
+Choose **8. Delete invitation for AWS** or **9. Delete invitation for local Docker** and enter the
+invitation ID. PowerShell sends that environment's owner key to `POST /api/v1/invitations/delete`.
+Backend deletes the row and its metadata. Enter App and protected API requests return HTTP 401
+when they use the deleted invitation's token or cookie.
+
 Selecting **Enter App** sends the link token to `POST /api/v1/invitations/enter`. Backend
 looks up its hash through the shared Maven library, records the latest UTC access time,
 and sets the invitation cookie. The Dashboard then opens Welcome. The Engine grants script
-gives Backend read and insert access to invitations and permission to update `last_accessed_at`.
+gives Backend read, insert, and delete access to invitations and permission to update
+`last_accessed_at`.
 
 The Backend OpenAPI contract documents invitation creation, listing, deletion, and entry.
 Swagger UI at `/docs` loads the served `/openapi.yaml` contract.

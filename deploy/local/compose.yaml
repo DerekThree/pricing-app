@@ -124,7 +124,7 @@ services:
     environment:
       BACKEND_API_URL: http://localhost:8080
       ACCOUNT_PROCESSOR_API_URL: http://localhost:8081
-      TRANSACTION_PROCESSOR_WS_URL: ws://localhost:8081/api/v1/mock/txn/batches
+      TXN_PROCESSOR_WS_URL: ws://localhost:8081/api/v1/mock/txn/batches
     ports:
       - "5173:5173"
     depends_on:
