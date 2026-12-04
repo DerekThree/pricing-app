@@ -146,10 +146,11 @@ The Transaction Processor wake-up carries no `batchId`; it signals the processor
 PostgreSQL for pending recommendations. No Transaction Processor batch-submission endpoint is
 currently planned.
 
-The public ALB returns `404` for the wake-up path and forwards other `/api/v1/mock/*` traffic
-to Mock Server ahead of the `/api/*` Backend rule. Engine sends wake-ups through private
-Cloud Map DNS. The Dashboard sends its invitation cookie on the shared HTTPS origin for batch
-submissions and Transaction Processor WebSocket connections.
+The public ALB terminates TLS for `https://www.flasearell.com`, returns `404` for the wake-up path,
+and forwards other `/api/v1/mock/*` traffic to Mock Server ahead of the `/api/*` Backend rule.
+Engine sends wake-ups through private Cloud Map DNS. The Dashboard sends its invitation cookie
+on the shared origin for HTTPS batch submissions and secure WebSocket connections. See the
+[AWS HTTPS setup](aws-https-setup.md) for DNS, TLS, and routing details.
 
 In first iteration, the simulator sends an HTTP request directly to the pricing 
 engine located in Pricing API back end server and receives an HTTP response with
@@ -328,11 +329,10 @@ The provider-owned contract is `pricing-engine/openapi.yaml`.
 
 ADR 0005: **Use HTTP wake-up notifications with PostgreSQL-backed pending-work recovery**.
 
-### Wake-up URL deployment configuration (proposed)
+### Wake-up URL deployment configuration
 
-For AWS, Terraform would construct each full wake-up URL from the shared ALB base address
-and the downstream endpoint path. It would supply the URL through the container `environment`
-configuration in the producing service's ECS task definition:
+For AWS, Terraform builds each server-to-server wake-up URL from the destination's private
+Cloud Map name, port, and endpoint path. It passes the URL to the producing service's ECS task:
 
 - Account Processor: `PRICING_ENGINE_WAKE_UP_URL`.
 - Pricing Engine: `TRANSACTION_PROCESSOR_WAKE_UP_URL`.
@@ -341,9 +341,8 @@ Spring reads these variables through the placeholders in `application.properties
 are supplied when containers start, so images need no environment-specific URL configuration
 at build time and deployments need no manual URL entry.
 
-The dashboard uses a different mechanism in AWS: its relative API paths are resolved by the
-browser against the dashboard page's address. Server-side wake-up clients require an explicitly
-configured destination.
+The Dashboard resolves relative API paths against its HTTPS origin. Its ECS task supplies the
+secure WebSocket URL for Transaction Processor batches on the same hostname.
 
 ## 11. Transactional outbox
 

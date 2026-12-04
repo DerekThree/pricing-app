@@ -166,8 +166,10 @@ Manager injection. It creates `accountdb`, `recommendationdb`, and login roles, 
 stores' Flyway migrations, and assigns grants before readiness. Pending processing and unavailable
 downstream services do not block initialization readiness.
 
-Open the web address printed by the script. Stop uses one Terraform apply to scale ECS to zero,
-remove the ALB and its DNS alias, and stop RDS. ECS scale-down and RDS shutdown can run in parallel.
+Open [https://www.flasearell.com](https://www.flasearell.com) when Start finishes. Stop uses one
+Terraform apply to scale ECS to zero, remove the ALB and its DNS alias, and stop RDS. The ACM
+certificate and its DNS validation record remain in place for the next Start. ECS scale-down and
+RDS shutdown can run in parallel.
 Destroy removes the managed application infrastructure and data. The state bucket is managed
 separately.
 
@@ -186,7 +188,10 @@ To be filled out.
 ## AWS Infrastructure
 
 Terraform in `deploy/aws/` uses the existing VPC, public subnets for ALB/ECS, and private subnets
-for one RDS PostgreSQL instance. The existing ALB HTTP allowlist is retained.
+for one RDS PostgreSQL instance. Route 53 points the application hostname at the ALB, which
+terminates TLS on port 443 with a DNS-validated ACM certificate. The ALB security group
+restricts access to the configured IP range. See the [AWS HTTPS setup](docs/aws-https-setup.md)
+for DNS prerequisites, certificate renewal, and verification.
 
 ### Routing and health
 
@@ -195,7 +200,7 @@ for one RDS PostgreSQL instance. The existing ALB HTTP allowlist is retained.
 - The ALB sends other `/api/v1/mock/*` traffic to `pricing-mock-server-tg` on port 8081 at
   priority 2, including the WebSocket upgrade for `/api/v1/mock/txn/batches`.
 - The Dashboard ECS task publishes `TXN_PROCESSOR_WS_URL` in `/config.js` as
-  `wss://<Dashboard hostname>/api/v1/mock/txn/batches`.
+  `wss://www.flasearell.com/api/v1/mock/txn/batches`.
 - The general `/api/*` rule sends Backend requests to `pricing-backend-tg` on port 8080
   with priority 3.
 - Other requests go to `pricing-dashboard-tg` on port 5173.

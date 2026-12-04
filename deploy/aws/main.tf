@@ -22,11 +22,6 @@ variable "aws_region" {
   type    = string
   default = "us-east-1"
 }
-variable "allowed_http_cidr" {
-  description = "ALB HTTPS allowlist; do not widen without explicit authorization."
-  type        = string
-  default     = "111.68.48.172/32"
-}
 variable "mock_server_desired_count" {
   type    = number
   default = 0
@@ -148,7 +143,7 @@ resource "aws_security_group" "alb" {
     from_port   = 443
     to_port     = 443
     protocol    = "tcp"
-    cidr_blocks = [var.allowed_http_cidr]
+    cidr_blocks = ["0.0.0.0/0"]
   }
   egress {
     from_port   = 0

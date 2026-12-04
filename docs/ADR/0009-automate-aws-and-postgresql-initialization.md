@@ -1,6 +1,9 @@
 # Automate AWS and PostgreSQL initialization
 
-The deployment must reproduce the complete application from a fresh Windows computer and an empty AWS environment. Required tools and authorized AWS access are prerequisites; AWS resources, database structures, credentials, and privileges require no manual setup.
+The deployment must reproduce the complete application from a fresh Windows computer and an empty
+application stack. Prerequisites include the required tools, authorized AWS access, and the
+registered domain and delegated hosted zone described in the [AWS HTTPS setup](../aws-https-setup.md).
+The deployment provisions application resources, database structures, credentials, and privileges.
 
 Retain the existing Terraform backend bootstrap. Terraform owns AWS infrastructure and credentials, using RDS-managed master credentials for `pricinguser` and ephemeral values with write-only arguments for other PostgreSQL passwords. Passwords must not enter Terraform state.
 
