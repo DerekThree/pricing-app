@@ -255,9 +255,9 @@ function Start-Local {
     Invoke-Native docker @('compose', 'version') -Capture | Out-Null
     $envPath = Join-Path $Local '.env'
     $credentialKeys = @(
-        'POSTGRES_PASSWORD', 'BACKEND_PASSWORD', 'ENGINE_PASSWORD', 'ACCOUNT_PASSWORD',
-        'MOCK_SERVER_PASSWORD', 'RECOMMENDATION_PASSWORD', 'TXN_PROCESSOR_PASSWORD',
-        'INVITATION_KEY'
+        'POSTGRES_INIT_PASSWORD', 'PRICING_BACKEND_PASSWORD', 'PRICING_ENGINE_PASSWORD',
+        'ACCOUNT_ENGINE_PASSWORD', 'ACCOUNT_MOCK_PASSWORD', 'RECOMMEND_ENGINE_PASSWORD',
+        'RECOMMEND_MOCK_PASSWORD', 'INVITATION_KEY', 'INVITE_MOCK_PASSWORD'
     )
     if (-not (Test-Path -LiteralPath $envPath)) {
         $lines = $credentialKeys | ForEach-Object { "$_=$(New-Password)" }
@@ -274,11 +274,6 @@ function Start-Local {
         Write-Host "Local credentials saved to $envPath"
     }
     $environment = Get-Content -LiteralPath $envPath
-    if (-not ($environment -match '^\s*INVITATION_KEY\s*=')) {
-        $invitationKey = "INVITATION_KEY=$(New-Password)"
-        Add-Content -LiteralPath $envPath -Value "`r`n$invitationKey"
-        $environment += $invitationKey
-    }
     foreach ($key in $credentialKeys) {
         if (-not ($environment -match "^\s*$key\s*=\s*\S+")) {
             throw "$envPath must contain a nonempty $key."

@@ -12,6 +12,7 @@ This ownership follows the Engine's existing connections to all three stores; th
 |---|---|---|
 | Backend restricted login | `pricingdb` | SELECT, INSERT, UPDATE, DELETE on pricing business tables. Required sequence access. SELECT and INSERT on `invitations` and UPDATE on `invitations.last_accessed_at`. |
 | Mock Server restricted login | `accountdb` | INSERT and SELECT on Account Store tables; required sequence access |
+| `pricingdb_mock_server` | `pricingdb` | SELECT on `invitations` only |
 | `pricingdb_engine` | `pricingdb` | SELECT on the 15 business tables |
 | `accountdb_engine` | `accountdb` | SELECT on `accounts`, `account_attributes`, `fee_requests`, `batch_outbox`; UPDATE on `batch_outbox` |
 | `recommendationdb_engine` | `recommendationdb` | INSERT and SELECT on all Recommendation Store tables; required sequence access |

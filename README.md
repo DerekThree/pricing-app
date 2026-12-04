@@ -32,12 +32,11 @@ There are three ways to run the app
 
 Requires **Java 21**, **Node.js/npm**, and **PostgreSQL** on port 5432 with `pricingdb` created.
 Start the Engine first to create `accountdb` and `recommendationdb` and initialize all three stores.
-Initialization reuses the Pricing Store's `spring.datasource.url`;
-`INITIALIZATION_USERNAME` and `INITIALIZATION_PASSWORD` provide the separate privileged login
-for database/login creation, Flyway migrations, and grants. Runtime logins are separate.
-The Engine provisions Mock Server's login using `ACCOUNT_STORE_MOCK_SERVER_USERNAME`
-(default `accountdb_mock_server`) and `ACCOUNT_STORE_MOCK_SERVER_PASSWORD`; Mock Server uses
-the matching datasource credentials below.
+Initialization reuses the Pricing Store's `spring.datasource.url`.
+`POSTGRES_INIT_USERNAME` and `POSTGRES_INIT_PASSWORD` provide the privileged login for
+database and login creation, Flyway migrations, and grants. Engine provisions the Mock Server
+Account Store login using the same `ACCOUNT_MOCK_USERNAME` and `ACCOUNT_MOCK_PASSWORD`
+settings that Mock Server uses to connect.
 
 **Terminal 1 — Dashboard**
 
@@ -52,8 +51,8 @@ npm run dev
 ```powershell
 cd .\pricing-backend
 $env:SPRING_DATASOURCE_URL = 'jdbc:postgresql://localhost:5432/pricingdb'
-$env:SPRING_DATASOURCE_USERNAME = 'pricinguser'
-$env:SPRING_DATASOURCE_PASSWORD = Read-Host 'Pricing Store password'
+$env:PRICING_BACKEND_USERNAME = 'pricingdb_backend'
+$env:PRICING_BACKEND_PASSWORD = Read-Host 'Backend Pricing Store password'
 .\mvnw.cmd -f invitation-auth/pom.xml clean install
 .\mvnw.cmd spring-boot:run
 ```
@@ -63,8 +62,10 @@ $env:SPRING_DATASOURCE_PASSWORD = Read-Host 'Pricing Store password'
 ```powershell
 cd .\pricing-mock-server
 $env:SPRING_DATASOURCE_URL = 'jdbc:postgresql://localhost:5432/accountdb'
-$env:SPRING_DATASOURCE_USERNAME = 'accountdb_mock_server'
-$env:SPRING_DATASOURCE_PASSWORD = Read-Host 'Account database password'
+$env:ACCOUNT_MOCK_USERNAME = 'accountdb_mock_server'
+$env:ACCOUNT_MOCK_PASSWORD = Read-Host 'Account database password'
+$env:INVITE_MOCK_PASSWORD = Read-Host 'Mock Server invitation database password'
+.\mvnw.cmd -f ../pricing-backend/invitation-auth/pom.xml clean install
 .\mvnw.cmd spring-boot:run
 ```
 
@@ -108,9 +109,9 @@ PostgreSQL creates `pricingdb` and the privileged `pricinguser` login. On every 
 the Engine reuses the Pricing Store URL with that login to create `accountdb` and
 `recommendationdb`, run all three stores' Flyway migrations, and grant the separate runtime
 logins their permissions. Backend and Mock Server production Flyway are disabled.
-For manual Compose startup, set all seven passwords and a random `INVITATION_KEY` in `.env`.
+For manual Compose startup, set all eight passwords and a random `INVITATION_KEY` in `.env`.
 Leave `INVITATION_KEY` unset in the shell so Compose uses the same file value as option 7.
-The privileged initialization login uses `POSTGRES_PASSWORD`.
+The privileged initialization login uses `POSTGRES_INIT_PASSWORD`.
 To discard local database data and initialize again:
 
 ```powershell
@@ -189,12 +190,14 @@ for one RDS PostgreSQL instance. The existing ALB HTTP allowlist is retained.
 
 ### Routing and health
 
-- The ALB sends `/api/v1/mock/*` to `pricing-mock-server-tg` on port 8081 with priority 1.
-  This rule also forwards the WebSocket upgrade for `/api/v1/mock/txn/batches`.
-- The Dashboard ECS task supplies `TRANSACTION_PROCESSOR_WS_URL` using the ALB's HTTP listener
-  as `ws://<ALB DNS name>/api/v1/mock/txn/batches`. The container publishes it in `/config.js`.
+- The public HTTPS ALB returns `404` for `/api/v1/mock/txn/wake` at priority 1. Engine calls
+  that endpoint through private Cloud Map DNS.
+- The ALB sends other `/api/v1/mock/*` traffic to `pricing-mock-server-tg` on port 8081 at
+  priority 2, including the WebSocket upgrade for `/api/v1/mock/txn/batches`.
+- The Dashboard ECS task publishes `TRANSACTION_PROCESSOR_WS_URL` in `/config.js` as
+  `wss://<Dashboard hostname>/api/v1/mock/txn/batches`.
 - The general `/api/*` rule sends Backend requests to `pricing-backend-tg` on port 8080
-  with priority 2.
+  with priority 3.
 - Other requests go to `pricing-dashboard-tg` on port 5173.
 - Backend and Mock Server use `/actuator/health`; Engine container readiness uses `/openapi.yaml`.
 - Each application has its own security group. RDS permits PostgreSQL connections from

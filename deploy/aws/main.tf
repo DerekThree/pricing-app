@@ -221,7 +221,7 @@ resource "aws_db_subnet_group" "pricing" {
 ephemeral "random_password" "database" {
   for_each = toset([
     "backend", "account", "recommendation", "pricingdb_engine", "accountdb_engine",
-    "recommendationdb_engine", "recommendationdb_txn_processor"
+    "recommendationdb_engine", "recommendationdb_txn_processor", "pricingdb_mock_server"
   ])
   length  = 32
   special = false
@@ -257,6 +257,17 @@ resource "aws_secretsmanager_secret_version" "pricingdb_engine_password" {
   secret_id = aws_secretsmanager_secret.pricingdb_engine_password.id
   secret_string_wo = jsonencode({
     password = ephemeral.random_password.database["pricingdb_engine"].result
+  })
+  secret_string_wo_version = 1
+}
+resource "aws_secretsmanager_secret" "pricingdb_mock_server_password" {
+  name                    = "pricing-app/pricingdb-mock-server-password"
+  recovery_window_in_days = 0
+}
+resource "aws_secretsmanager_secret_version" "pricingdb_mock_server_password" {
+  secret_id = aws_secretsmanager_secret.pricingdb_mock_server_password.id
+  secret_string_wo = jsonencode({
+    password = ephemeral.random_password.database["pricingdb_mock_server"].result
   })
   secret_string_wo_version = 1
 }
@@ -418,6 +429,7 @@ resource "aws_iam_role_policy" "execution_secret" {
         aws_secretsmanager_secret.account_password.arn,
         aws_secretsmanager_secret.recommendation_password.arn,
         aws_secretsmanager_secret.pricingdb_engine_password.arn,
+        aws_secretsmanager_secret.pricingdb_mock_server_password.arn,
         aws_secretsmanager_secret.accountdb_engine_password.arn,
         aws_secretsmanager_secret.recommendationdb_engine_password.arn,
         aws_secretsmanager_secret.recommendationdb_txn_processor_password.arn
@@ -646,7 +658,7 @@ resource "aws_lb_listener" "https" {
 resource "aws_lb_listener_rule" "api" {
   count        = var.alb_enabled ? 1 : 0
   listener_arn = aws_lb_listener.https[0].arn
-  priority     = 2
+  priority     = 3
   action {
     type             = "forward"
     target_group_arn = aws_lb_target_group.backend.arn
@@ -677,13 +689,13 @@ resource "aws_ecs_task_definition" "backend" {
       name          = "main-8080-tcp"
     }]
     environment = [
-      { name = "SPRING_DATASOURCE_USERNAME", value = "pricingdb_backend" },
+      { name = "PRICING_BACKEND_USERNAME", value = "pricingdb_backend" },
       { name = "SPRING_DATASOURCE_URL", value = format("jdbc:postgresql://%s:%s/%s", aws_db_instance.pricing.address, aws_db_instance.pricing.port, aws_db_instance.pricing.db_name) },
       { name = "DASHBOARD_ORIGIN", value = "https://${local.dashboard_hostname}" }
     ]
     secrets = [
       {
-        name      = "SPRING_DATASOURCE_PASSWORD"
+        name      = "PRICING_BACKEND_PASSWORD"
         valueFrom = format("%s:password::", aws_secretsmanager_secret.backend_password.arn)
       },
       {
@@ -887,7 +899,7 @@ resource "aws_lb_target_group" "mock_server" {
 resource "aws_lb_listener_rule" "mock_server" {
   count        = var.alb_enabled ? 1 : 0
   listener_arn = aws_lb_listener.https[0].arn
-  priority     = 1
+  priority     = 2
   action {
     type             = "forward"
     target_group_arn = aws_lb_target_group.mock_server.arn
@@ -896,6 +908,22 @@ resource "aws_lb_listener_rule" "mock_server" {
     path_pattern { values = ["/api/v1/mock/*"] }
   }
   depends_on = [aws_lb_listener_rule.api]
+}
+resource "aws_lb_listener_rule" "private_mock_wake_up" {
+  count        = var.alb_enabled ? 1 : 0
+  listener_arn = aws_lb_listener.https[0].arn
+  priority     = 1
+  action {
+    type = "fixed-response"
+    fixed_response {
+      content_type = "text/plain"
+      status_code  = "404"
+    }
+  }
+  condition {
+    path_pattern { values = ["/api/v1/mock/txn/wake"] }
+  }
+  depends_on = [aws_lb_listener_rule.mock_server]
 }
 resource "aws_ecs_task_definition" "mock_server" {
   family                   = "pricing-mock-server"
@@ -915,8 +943,11 @@ resource "aws_ecs_task_definition" "mock_server" {
       name          = "main-8081-tcp"
     }]
     environment = [
-      { name = "SPRING_DATASOURCE_USERNAME", value = "accountdb_mock_server" },
-      { name = "RECOMMENDATION_STORE_USERNAME", value = "recommendationdb_txn_processor" },
+      { name = "ACCOUNT_MOCK_USERNAME", value = "accountdb_mock_server" },
+      { name = "RECOMMEND_MOCK_USERNAME", value = "recommendationdb_txn_processor" },
+      { name = "INVITE_MOCK_USERNAME", value = "pricingdb_mock_server" },
+      { name = "DASHBOARD_ORIGIN", value = "https://${local.dashboard_hostname}" },
+      { name = "SERVER_FORWARD_HEADERS_STRATEGY", value = "native" },
       {
         name = "ENGINE_WAKE_UP_URL"
         value = format(
@@ -937,15 +968,28 @@ resource "aws_ecs_task_definition" "mock_server" {
           "jdbc:postgresql://%s:%s/recommendationdb",
           aws_db_instance.pricing.address, aws_db_instance.pricing.port
         )
+      },
+      {
+        name = "INVITATION_STORE_URL"
+        value = format(
+          "jdbc:postgresql://%s:%s/pricingdb",
+          aws_db_instance.pricing.address, aws_db_instance.pricing.port
+        )
       }
     ]
     secrets = [
       {
-        name      = "SPRING_DATASOURCE_PASSWORD"
+        name      = "ACCOUNT_MOCK_PASSWORD"
         valueFrom = format("%s:password::", aws_secretsmanager_secret.account_password.arn)
       },
       {
-        name = "RECOMMENDATION_STORE_PASSWORD"
+        name = "INVITE_MOCK_PASSWORD"
+        valueFrom = format(
+          "%s:password::", aws_secretsmanager_secret.pricingdb_mock_server_password.arn
+        )
+      },
+      {
+        name = "RECOMMEND_MOCK_PASSWORD"
         valueFrom = format(
           "%s:password::", aws_secretsmanager_secret.recommendationdb_txn_processor_password.arn
         )
@@ -1009,7 +1053,8 @@ resource "aws_ecs_service" "mock_server" {
     }
   }
   depends_on = [
-    aws_lb_listener_rule.mock_server,
+    aws_lb_listener_rule.private_mock_wake_up,
+    aws_secretsmanager_secret_version.pricingdb_mock_server_password,
     aws_secretsmanager_secret_version.recommendationdb_txn_processor_password,
     aws_iam_role_policy.execution_secret,
     aws_iam_role_policy_attachment.execution_base
@@ -1108,7 +1153,7 @@ resource "aws_ecs_task_definition" "engine" {
       name          = "main-8082-tcp"
     }]
     environment = [
-      { name = "INITIALIZATION_USERNAME", value = aws_db_instance.pricing.username },
+      { name = "POSTGRES_INIT_USERNAME", value = aws_db_instance.pricing.username },
       { name = "SPRING_DATASOURCE_USERNAME", value = "pricingdb_engine" },
       {
         name = "SPRING_DATASOURCE_URL"
@@ -1117,8 +1162,9 @@ resource "aws_ecs_task_definition" "engine" {
           aws_db_instance.pricing.address, aws_db_instance.pricing.port
         )
       },
-      { name = "PRICING_STORE_BACKEND_USERNAME", value = "pricingdb_backend" },
-      { name = "ACCOUNT_STORE_MOCK_SERVER_USERNAME", value = "accountdb_mock_server" },
+      { name = "PRICING_BACKEND_USERNAME", value = "pricingdb_backend" },
+      { name = "INVITE_MOCK_USERNAME", value = "pricingdb_mock_server" },
+      { name = "ACCOUNT_MOCK_USERNAME", value = "accountdb_mock_server" },
       { name = "ACCOUNT_STORE_USERNAME", value = "accountdb_engine" },
       {
         name = "ACCOUNT_STORE_URL"
@@ -1128,10 +1174,7 @@ resource "aws_ecs_task_definition" "engine" {
         )
       },
       { name = "RECOMMENDATION_STORE_USERNAME", value = "recommendationdb_engine" },
-      {
-        name  = "RECOMMENDATION_STORE_TXN_PROCESSOR_USERNAME"
-        value = "recommendationdb_txn_processor"
-      },
+      { name = "RECOMMEND_MOCK_USERNAME", value = "recommendationdb_txn_processor" },
       {
         name = "RECOMMENDATION_STORE_URL"
         value = format(
@@ -1149,16 +1192,22 @@ resource "aws_ecs_task_definition" "engine" {
     ]
     secrets = [
       {
-        name      = "INITIALIZATION_PASSWORD"
+        name      = "POSTGRES_INIT_PASSWORD"
         valueFrom = format("%s:password::", aws_db_instance.pricing.master_user_secret[0].secret_arn)
       },
       {
-        name      = "ACCOUNT_STORE_MOCK_SERVER_PASSWORD"
+        name      = "ACCOUNT_MOCK_PASSWORD"
         valueFrom = format("%s:password::", aws_secretsmanager_secret.account_password.arn)
       },
       {
-        name      = "PRICING_STORE_BACKEND_PASSWORD"
+        name      = "PRICING_BACKEND_PASSWORD"
         valueFrom = format("%s:password::", aws_secretsmanager_secret.backend_password.arn)
+      },
+      {
+        name = "INVITE_MOCK_PASSWORD"
+        valueFrom = format(
+          "%s:password::", aws_secretsmanager_secret.pricingdb_mock_server_password.arn
+        )
       },
       {
         name      = "SPRING_DATASOURCE_PASSWORD"
@@ -1175,7 +1224,7 @@ resource "aws_ecs_task_definition" "engine" {
         )
       },
       {
-        name = "RECOMMENDATION_STORE_TXN_PROCESSOR_PASSWORD"
+        name = "RECOMMEND_MOCK_PASSWORD"
         valueFrom = format(
           "%s:password::", aws_secretsmanager_secret.recommendationdb_txn_processor_password.arn
         )
@@ -1232,6 +1281,7 @@ resource "aws_ecs_service" "engine" {
     aws_secretsmanager_secret_version.account_password,
     aws_secretsmanager_secret_version.recommendation_password,
     aws_secretsmanager_secret_version.pricingdb_engine_password,
+    aws_secretsmanager_secret_version.pricingdb_mock_server_password,
     aws_secretsmanager_secret_version.accountdb_engine_password,
     aws_secretsmanager_secret_version.recommendationdb_engine_password,
     aws_secretsmanager_secret_version.recommendationdb_txn_processor_password,

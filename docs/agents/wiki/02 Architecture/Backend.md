@@ -65,23 +65,21 @@ Backend production Flyway is disabled; its tests load the Engine's versioned mig
 Runtime Hibernate uses `ddl-auto=validate`.
 
 The Engine connects to an existing PostgreSQL database through `INITIALIZATION_URL`, using
-`INITIALIZATION_USERNAME` and `INITIALIZATION_PASSWORD`, to create the Pricing Store and Account
+`POSTGRES_INIT_USERNAME` and `POSTGRES_INIT_PASSWORD`, to create the Pricing Store and Account
 Store databases and runtime logins outside a transaction. The same privileged login runs
 Pricing Store, Account Store, and Recommendation Store migrations. Runtime datasource credentials
 remain separate.
-`PRICING_STORE_BACKEND_USERNAME` and `PRICING_STORE_BACKEND_PASSWORD` configure the
-Backend login to provision; Backend uses matching `SPRING_DATASOURCE_USERNAME` and
-`SPRING_DATASOURCE_PASSWORD`. Backend defaults to `pricingdb_backend` with pricing data CRUD
-and sequence access; Engine defaults to `pricingdb_engine` with SELECT on the 15 business tables.
+`PRICING_BACKEND_USERNAME` and `PRICING_BACKEND_PASSWORD` configure the login Engine provisions
+and Backend uses. Backend defaults to `pricingdb_backend` with pricing data CRUD and sequence
+access. Engine defaults to `pricingdb_engine` with SELECT on the 15 business tables.
 Neither runtime login owns the schema or can run migrations.
 
 Account Store migrations live in the Engine's `db/account/`, with runtime grants in
 `db/account-postgresql/`. Mock Server production Flyway is disabled; its PostgreSQL tests load
 these Engine resources using a privileged connection before starting the restricted application.
 H2 tests retain their separate SQL schema initialization.
-`ACCOUNT_STORE_MOCK_SERVER_USERNAME` and `ACCOUNT_STORE_MOCK_SERVER_PASSWORD` configure the login
-to provision for Mock Server, which uses matching `SPRING_DATASOURCE_USERNAME` and
-`SPRING_DATASOURCE_PASSWORD`. The default login is `accountdb_mock_server`, with INSERT and SELECT
+`ACCOUNT_MOCK_USERNAME` and `ACCOUNT_MOCK_PASSWORD` configure the login Engine provisions
+and Mock Server uses. The default login is `accountdb_mock_server`, with INSERT and SELECT
 on the four Account Store tables and sequence access. The Engine uses `ACCOUNT_STORE_USERNAME`
 and `ACCOUNT_STORE_PASSWORD`, defaulting to `accountdb_engine`, with SELECT on those tables and
 table-wide UPDATE on `batch_outbox`. Neither runtime login owns the schema or can run migrations.

@@ -17,15 +17,15 @@ account-count limit with `BATCH_MAX_ACCOUNTS` before starting the server, withou
 submission contract. Reject submissions exceeding the configured limit before persisting the
 batch, with HTTP `400`, code `INVALID_BATCH`, and a message giving the limit and submitted count.
 
-Flyway runs inside the server using the same database login and role as normal application
-connections, following the existing backend's single-role configuration. This shared role has
-the required read and insert permissions, schema and sequence access, and schema-changing
-permissions for migrations. Database URLs and credentials are supplied through configuration.
+Engine owns Flyway migrations and grants. Mock Server writes submissions through its Account
+Store login. Its separate Pricing Store login can only read invitations.
 
 ## Submission
 
 The Dashboard submits a complete Pricing Batch. Existing submission and evaluation validation
 boundaries remain defined in [Validations](Validations.md).
+The Mock Account Processor checks the invitation cookie against the shared Pricing Store
+before handling each submission.
 
 - Persist all accounts, attributes, fee requests, and the outbox row in one transaction.
 - Return HTTP `202 Accepted` after commit, with the accepted `batchId` and an acceptance message.

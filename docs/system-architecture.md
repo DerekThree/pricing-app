@@ -140,14 +140,16 @@ A Spring Boot server dedicated to house these two services.
 The Mock Server uses the shared `/api/v1/mock/*` routing prefix:
 
 - `POST /api/v1/mock/acc/batch`: submit an account batch to the Mock Account Processor.
-- `POST /api/v1/mock/txn/wake`: planned wake-up endpoint for the Mock Transaction Processor.
+- `POST /api/v1/mock/txn/wake`: private wake-up endpoint for the Mock Transaction Processor.
 
 The Transaction Processor wake-up carries no `batchId`; it signals the processor to query
 PostgreSQL for pending recommendations. No Transaction Processor batch-submission endpoint is
 currently planned.
 
-When the Mock Server is exposed through the ALB, route `/api/v1/mock/*` to it before the
-existing `/api/*` backend rule. The synchronous backend keeps `/api/v1/batch`.
+The public ALB returns `404` for the wake-up path and forwards other `/api/v1/mock/*` traffic
+to Mock Server ahead of the `/api/*` Backend rule. Engine sends wake-ups through private
+Cloud Map DNS. The Dashboard sends its invitation cookie on the shared HTTPS origin for batch
+submissions and Transaction Processor WebSocket connections.
 
 In first iteration, the simulator sends an HTTP request directly to the pricing 
 engine located in Pricing API back end server and receives an HTTP response with

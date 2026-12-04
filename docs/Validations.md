@@ -65,6 +65,7 @@
 
 | Validation | API contract | Processor logic | Status and Error message | DB |
 | --- | --- | --- | --- | --- |
+| A protected Mock Server request, including the Transaction Processor WebSocket handshake, has a valid cookie matching an unexpired invitation | Yes | Yes | 401 — `UNAUTHORIZED`, `Unauthorized` | No |
 | Submission body matches the request schema | Yes | No | 400 — `INVALID_BATCH`, `Request body is malformed` | No |
 | Submission collections contain no null items | Yes | Yes | 400 — `INVALID_BATCH`, `<Collection> must not contain null items: <path>` | No |
 | Required submission fields are present | Yes | No | 400 — `INVALID_BATCH`, `<fieldPath> must not be null` | Yes |
