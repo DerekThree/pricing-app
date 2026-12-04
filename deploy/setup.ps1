@@ -672,6 +672,24 @@ function Remove-Invitation {
     $null = Invoke-InvitationRequest 'delete' @{ id = $Id.ToString() } -LocalDocker:$LocalDocker
 }
 
+function Get-Invitation {
+    param([switch]$LocalDocker)
+
+    $invitations = Invoke-InvitationRequest 'list' -LocalDocker:$LocalDocker
+    foreach ($invitation in $invitations) {
+        $expires = [DateTimeOffset]$invitation.expiresAt
+        $lastAccess = $invitation.lastAccessedAt
+        [pscustomobject]@{
+            Id = $invitation.id
+            Reference = $invitation.reference
+            'Expires (UTC)' = $expires.UtcDateTime.ToString('o')
+            'Last accessed (UTC)' = if ($null -eq $lastAccess) { 'Never' } else {
+                ([DateTimeOffset]$lastAccess).UtcDateTime.ToString('o')
+            }
+        }
+    }
+}
+
 function Invoke-InvitationRequest {
     param([string]$Operation, [hashtable]$Payload, [switch]$LocalDocker)
 
@@ -699,10 +717,16 @@ function Invoke-InvitationRequest {
         $key = $secret.SecretString
         $backendUrl = $AwsAppUrl
     }
-    $request = $Payload | ConvertTo-Json -Compress
-    Invoke-RestMethod -Method Post -Uri "$backendUrl/api/v1/invitations/$Operation" `
-        -Headers @{ Authorization = "Bearer $key" } `
-        -ContentType 'application/json; charset=utf-8' -Body $request
+    $request = @{
+        Method = 'Post'
+        Uri = "$backendUrl/api/v1/invitations/$Operation"
+        Headers = @{ Authorization = "Bearer $key" }
+    }
+    if ($null -ne $Payload) {
+        $request.ContentType = 'application/json; charset=utf-8'
+        $request.Body = $Payload | ConvertTo-Json -Compress
+    }
+    Invoke-RestMethod @request
 }
 
 function Show-Menu {
@@ -725,6 +749,8 @@ function Show-Menu {
         7 = @()
         8 = @('aws')
         9 = @()
+        10 = @('aws')
+        11 = @()
     }
     $labels = @{
         1 = 'Only clone repos'
@@ -732,13 +758,15 @@ function Show-Menu {
         3 = 'Start app in AWS'
         4 = 'Stop app in AWS'
         5 = 'Destroy infra in AWS'
-        6 = 'Create invitation'
+        6 = 'Create invitation for AWS'
         7 = 'Create invitation for local Docker'
         8 = 'Delete invitation for AWS'
         9 = 'Delete invitation for local Docker'
+        10 = 'List invitations for AWS'
+        11 = 'List invitations for local Docker'
     }
     $reasons = @{}
-    foreach ($number in 1..9) {
+    foreach ($number in 1..11) {
         $missing = @($requirements[$number] | Where-Object { -not $available[$_] })
         if ($missing.Count) { $reasons[$number] = "$($missing -join ', ') missing" }
     }
@@ -798,7 +826,7 @@ function Show-Menu {
         elseif (-not $reasons[2]) { 2 }
         else { 0 }
     Write-Host ''
-    foreach ($number in 1..9) {
+    foreach ($number in 1..11) {
         $line = "$number. $($labels[$number])"
         if ($reasons[$number]) {
             Write-Host "$line ($($reasons[$number]))" -ForegroundColor DarkGray
@@ -820,9 +848,9 @@ if ($MyInvocation.InvocationName -ne '.') {
             break
         }
         try {
-            $selection = Read-Host 'Choose 1-9, or Q to quit'
+            $selection = Read-Host 'Choose 1-11, or Q to quit'
             if ($selection -eq 'q') { break }
-            if ($selection -notmatch '^[1-9]$') { continue }
+            if ($selection -notmatch '^(?:[1-9]|1[01])$') { continue }
             $number = [int]$selection
             if ($disabled[$number]) {
                 Write-Host $disabled[$number]
@@ -838,6 +866,8 @@ if ($MyInvocation.InvocationName -ne '.') {
                 7 { New-Invitation (Read-Host 'Reference') -LocalDocker }
                 8 { Remove-Invitation (Read-Host 'Invitation ID') }
                 9 { Remove-Invitation (Read-Host 'Invitation ID') -LocalDocker }
+                10 { Get-Invitation | Format-List }
+                11 { Get-Invitation -LocalDocker | Format-List }
             }
         } catch {
             Write-Host $_.Exception.Message -ForegroundColor Red

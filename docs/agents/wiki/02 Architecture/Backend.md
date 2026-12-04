@@ -37,6 +37,11 @@ invitation ID. PowerShell sends that environment's owner key to `POST /api/v1/in
 Backend deletes the row and its metadata. Enter App and protected API requests return HTTP 401
 when they use the deleted invitation's token or cookie.
 
+Choose **10. List invitations for AWS** or **11. List invitations for local Docker**.
+PowerShell sends that environment's owner key to `POST /api/v1/invitations/list` and displays
+each invitation's ID, reference, expiration in UTC, and latest access in UTC. It shows **Never**
+when the invitation row has no recorded access. The response omits credentials and URLs.
+
 Selecting **Enter App** sends the link token to `POST /api/v1/invitations/enter`. Backend
 looks up its hash through the shared Maven library, records the latest UTC access time,
 and sets the invitation cookie. The Dashboard then opens Welcome. The Engine grants script

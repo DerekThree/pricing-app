@@ -59,7 +59,7 @@
 | Validation | PowerShell | Backend | HTTP status |
 |---|---|---|---|
 | Creation requires a nonblank reference | Menu input validation | Jakarta `@NotBlank` | 400 |
-| Creation and deletion require the configured owner key in the Bearer authorization header | Reads the AWS Secrets Manager or local Docker key | Spring Security | 401 |
+| Creation, listing, and deletion require the configured owner key in the Bearer authorization header | Reads the AWS Secrets Manager or local Docker key | Spring Security | 401 |
 | Deletion requires an invitation UUID | Prompts for the invitation ID | Jakarta validation and JSON decoding | 400 |
 | Deletion requires an existing invitation ID | Displays the Backend error | Pricing Store deletion by ID | 404 |
 
