@@ -140,7 +140,7 @@ A Spring Boot server dedicated to house these two services.
 The Mock Server uses the shared `/api/v1/mock/*` routing prefix:
 
 - `POST /api/v1/mock/acc/batch`: submit an account batch to the Mock Account Processor.
-- `POST /api/v1/mock/txn/wake`: private wake-up endpoint for the Mock Transaction Processor.
+- `POST /api/v1/txn/wake`: private wake-up endpoint for the Mock Transaction Processor.
 
 The Transaction Processor wake-up carries no `batchId`; it signals the processor to query
 PostgreSQL for pending recommendations. No Transaction Processor batch-submission endpoint is
@@ -167,7 +167,7 @@ Its pricing data-read mappings do not depend on the Backend executable.
 
 Ticket 02 removed the Backend synchronous batch endpoint and introduced a serial startup drain. That was an earlier implementation stage, superseded by the parallel-worker design in [ADR 0008](ADR/0008-process-pricing-batches-in-parallel.md). JPA repositories read accounts with per-account Pricing Dates and map existing evaluator output into relational recommendation records. The recommendation batch, account outcomes, Fee Request outcomes, satisfied Eligibility Reasons, and uniquely keyed Recommendation Outbox row commit in one local transaction. A separate Account Store transaction marks source completion afterward. Recommendation migrations belong to the engine; Pricing Store and Account Store migrations retain their existing owners.
 
-Ticket 03 introduced `POST /api/v1/work-available`, owned by the engine's OpenAPI contract.
+Ticket 03 introduced the Engine's HTTP wake-up endpoint, owned by its OpenAPI contract.
 The payload-free request returns HTTP 202 without waiting for completed pricing.
 The current `EngineController` delegates to `EngineService`, which admits concurrent workers
 up to each instance's configured cap. Startup fills available worker slots; an incoming wake-up
@@ -322,7 +322,7 @@ The HTTP wake-up notification does **not** include `batchId`. It is a generic si
 work may be available. The receiving service responds by querying PostgreSQL for unprocessed
 batches.
 
-The Pricing Engine receives `POST /api/v1/work-available` on port 8082 by default, matching the
+The Pricing Engine receives `POST /api/v1/wake` on port 8082 by default, matching the
 Account Processor's configured notification URL. It returns HTTP 202 with no response body after
 accepting the wake-up, without waiting for pricing or recommendation persistence to finish.
 The provider-owned contract is `pricing-engine/openapi.yaml`.

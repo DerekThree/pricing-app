@@ -1,0 +1,234 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1680" height="1240"
+     viewBox="0 0 1680 1240" role="img" aria-labelledby="title desc">
+  <title id="title">Pricing App AWS infrastructure</title>
+  <desc id="desc">A Terraform infrastructure map of networking and ingress, image publishing
+  and ECS deployment, Secrets Manager credential bindings, PostgreSQL, and remote state.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7"
+            markerHeight="7" orient="auto">
+      <path d="M0 0L10 5L0 10Z" fill="#586b86"/>
+    </marker>
+    <style>
+      text { font-family: 'Segoe UI', Arial, sans-serif; fill: #172639; }
+      .title { font-size: 34px; font-weight: 700; }
+      .panel-title { font-size: 24px; font-weight: 700; }
+      .heading { font-size: 17px; font-weight: 700; }
+      .body { font-size: 16px; fill: #354960; }
+      .small { font-size: 14px; fill: #354960; }
+      .header { font-size: 14px; font-weight: 700; fill: #344963; }
+      .code { font-family: Consolas, monospace; font-size: 15px; fill: #2b4160; }
+      .source { font-size: 13px; fill: #4c6079; }
+      .canvas { fill: #f4f7fb; }
+      .panel { fill: #fff; stroke: #c5d0df; }
+      .muted { fill: #f2f5f9; stroke: #d9e2ec; }
+      .network { fill: #eff5ff; stroke: #bfd0ed; }
+      .compute { fill: #fff6ea; stroke: #e6c5a0; }
+      .credential { fill: #f5efff; stroke: #d8c8ee; }
+      .data-store { fill: #edf8f6; stroke: #a7cbc4; }
+      .row-fill { fill: #f5f7fa; }
+      .arrow { fill: none; stroke: #586b86; stroke-width: 1.8; marker-end: url(#arrow); }
+    </style>
+  </defs>
+  <rect x="0" y="0" width="1680" height="1240" rx="0" class="canvas"/>
+  <text x="40" y="55" class="title">Pricing App AWS infrastructure</text>
+  <text x="41" y="86" class="body">Terraform resource map · us-east-1 by default</text>
+  <rect x="1110" y="37" width="530" height="44" rx="10" class="muted"/>
+  <text x="1130" y="64" class="body">68 managed resource blocks  ·  2 data sources  ·  2 ephemeral blocks</text>
+  <rect x="40" y="115" width="792" height="600" rx="16" class="panel"/>
+  <text x="62" y="148" class="panel-title">Network and HTTPS ingress</text>
+  <text x="62" y="172" class="body">Pricing VPC · 10.0.0.0/16</text>
+  <g data-terraform="aws_vpc.pricing aws_subnet.public aws_subnet.private aws_route_table.public aws_route_table_association.public aws_internet_gateway.pricing">
+  <rect x="62" y="183" width="748" height="24" rx="5" class="muted"/>
+  <text x="74" y="200" class="header">Availability Zone</text>
+  <text x="207" y="200" class="header">Public subnet</text>
+  <text x="522" y="200" class="header">Private subnet</text>
+  <text x="74" y="227" class="code">us-east-1a</text>
+  <text x="207" y="227" class="small">10.0.3.0/24 · ALB and Fargate tasks</text>
+  <text x="522" y="227" class="small">10.0.1.0/24 · RDS subnet group</text>
+  <rect x="62" y="236" width="748" height="27" rx="3" class="row-fill"/>
+  <text x="74" y="254" class="code">us-east-1b</text>
+  <text x="207" y="254" class="small">10.0.4.0/24 · ALB</text>
+  <text x="522" y="254" class="small">10.0.2.0/24 · RDS subnet group</text>
+  <text x="74" y="281" class="small">Public route table · both public subnets → 0.0.0.0/0 via Internet Gateway</text>
+  <text x="74" y="300" class="small">Private subnets inherit the local VPC route table</text>
+  </g>
+  <g data-terraform="data.aws_route53_zone.demo aws_route53_record.www">
+  <rect x="62" y="320" width="196" height="86" rx="10" class="network"/>
+  <text x="76" y="344" class="heading">Route 53</text>
+  <text x="76" y="365" class="small">Existing hosted zone</text>
+  <text x="76" y="384" class="small">Public A alias → ALB</text>
+  </g>
+  <g data-terraform="aws_lb.pricing aws_lb_listener.https aws_security_group.alb">
+  <rect x="281" y="320" width="238" height="86" rx="10" class="network"/>
+  <text x="295" y="344" class="heading">Public ALB</text>
+  <text x="295" y="365" class="small">HTTPS listener · TCP 443</text>
+  <text x="295" y="384" class="small">ALB security group · 0.0.0.0/0</text>
+  </g>
+  <g data-terraform="aws_acm_certificate.dashboard aws_route53_record.dashboard_validation aws_acm_certificate_validation.dashboard">
+  <rect x="542" y="320" width="268" height="86" rx="10" class="network"/>
+  <text x="556" y="344" class="heading">AWS Certificate Manager</text>
+  <text x="556" y="365" class="small">Dashboard certificate</text>
+  <text x="556" y="384" class="small">Route 53 validation CNAME</text>
+  </g>
+  <path d="M 258 363 H 279" class="arrow"/>
+  <path d="M 542 363 H 521" class="arrow"/>
+  <g data-terraform="aws_lb_listener_rule.mock_server aws_lb_listener_rule.api aws_lb_target_group.dashboard aws_lb_target_group.backend aws_lb_target_group.mock_server aws_security_group.dashboard aws_security_group.backend aws_security_group.account_processor">
+  <rect x="62" y="420" width="748" height="24" rx="5" class="muted"/>
+  <text x="74" y="437" class="header">HTTPS rule · ordered</text>
+  <text x="359" y="437" class="header">Target · ALB SG ingress</text>
+  <text x="594" y="437" class="header">HTTP health check</text>
+  <rect x="62" y="477" width="748" height="29" rx="3" class="row-fill"/>
+  <text x="74" y="466" class="code">/api/v1/mock/*</text>
+  <text x="359" y="466" class="small">Mock Server · TCP 8081</text>
+  <text x="594" y="466" class="code">/actuator/health</text>
+  <text x="74" y="495" class="code">/api/*</text>
+  <text x="359" y="495" class="small">Backend · TCP 8080</text>
+  <text x="594" y="495" class="code">/actuator/health</text>
+  <text x="74" y="524" class="code">Default</text>
+  <text x="359" y="524" class="small">Dashboard · TCP 5173</text>
+  <text x="594" y="524" class="code">/</text>
+  </g>
+  <g data-terraform="aws_service_discovery_private_dns_namespace.processing aws_service_discovery_service.processing aws_security_group.engine aws_security_group.transaction_processor">
+  <rect x="62" y="578" width="748" height="111" rx="10" class="network"/>
+  <text x="76" y="602" class="heading">AWS Cloud Map · pricing.internal</text>
+  <text x="76" y="623" class="small">Private A records for engine and mock-server · multivalue DNS, 10 s TTL</text>
+  <text x="76" y="642" class="small">Mock Server (account processor SG) → Engine on TCP 8082 · /api/v1/wake</text>
+  <text x="76" y="661" class="small">Engine → Mock Server (transaction processor SG) on TCP 8081 · /api/v1/txn/wake</text>
+  </g>
+  <rect x="850" y="115" width="790" height="600" rx="16" class="panel"/>
+  <text x="872" y="148" class="panel-title">Deployment, IAM, and ECS</text>
+  <text x="872" y="172" class="body">Image publishing, service updates, and task startup</text>
+  <rect x="872" y="196" width="212" height="87" rx="10" class="muted"/>
+  <text x="886" y="220" class="heading">GitHub Actions</text>
+  <text x="886" y="241" class="small">Four app repositories</text>
+  <text x="886" y="260" class="small">main branch subject rules</text>
+  <g data-terraform="data.aws_iam_openid_connect_provider.github">
+  <rect x="1106" y="196" width="200" height="87" rx="10" class="credential"/>
+  <text x="1120" y="220" class="heading">GitHub OIDC</text>
+  <text x="1120" y="241" class="small">Existing provider → AWS STS</text>
+  <text x="1120" y="260" class="small">Audience sts.amazonaws.com</text>
+  </g>
+  <g data-terraform="aws_iam_role.github_deploy">
+  <rect x="1328" y="196" width="290" height="87" rx="10" class="credential"/>
+  <text x="1342" y="220" class="heading">IAM deployment role</text>
+  <text x="1342" y="241" class="small">pricing-backend-github-deploy</text>
+  <text x="1342" y="260" class="small">sts:AssumeRoleWithWebIdentity</text>
+  </g>
+  <path d="M 1084 239 H 1104" class="arrow"/>
+  <path d="M 1306 239 H 1326" class="arrow"/>
+  <g data-terraform="aws_iam_role_policy.github_deploy_ecr">
+  <rect x="872" y="317" width="358" height="75" rx="10" class="compute"/>
+  <text x="886" y="341" class="heading">ECR publishing policy</text>
+  <text x="886" y="362" class="small">Get authorization token · upload layers · put images</text>
+  </g>
+  <g data-terraform="aws_iam_role_policy.github_deploy_ecs">
+  <rect x="1248" y="317" width="370" height="75" rx="10" class="compute"/>
+  <text x="1262" y="341" class="heading">ECS deployment policy</text>
+  <text x="1262" y="362" class="small">Update/describe services · list/describe tasks</text>
+  </g>
+  <path d="M 1473 283 V 300 H 1051 V 315" class="arrow"/>
+  <path d="M 1473 300 H 1433 V 315" class="arrow"/>
+  <g data-terraform="aws_ecs_cluster.pricing aws_ecr_repository.dashboard aws_ecr_repository.backend aws_ecr_repository.mock_server aws_ecr_repository.engine aws_ecs_task_definition.dashboard aws_ecs_task_definition.backend aws_ecs_task_definition.mock_server aws_ecs_task_definition.engine aws_ecs_service.dashboard aws_ecs_service.backend aws_ecs_service.mock_server aws_ecs_service.engine">
+  <text x="874" y="419" class="heading">ECS cluster · pricing-app-cluster</text>
+  <rect x="872" y="430" width="746" height="24" rx="5" class="muted"/>
+  <text x="884" y="447" class="header">Fargate service / task</text>
+  <text x="1087" y="447" class="header">ECR image used by task definition</text>
+  <text x="1440" y="447" class="header">Container port</text>
+  <text x="884" y="474" class="small">Dashboard</text>
+  <text x="1087" y="474" class="code">pricing-dashboard:latest</text>
+  <text x="1440" y="474" class="small">5173</text>
+  <rect x="872" y="483" width="746" height="27" rx="3" class="row-fill"/>
+  <text x="884" y="501" class="small">Backend</text>
+  <text x="1087" y="501" class="code">pricing-backend:latest</text>
+  <text x="1440" y="501" class="small">8080</text>
+  <text x="884" y="528" class="small">Mock Server</text>
+  <text x="1087" y="528" class="code">pricing-mock-server:latest</text>
+  <text x="1440" y="528" class="small">8081</text>
+  <rect x="872" y="537" width="746" height="27" rx="3" class="row-fill"/>
+  <text x="884" y="555" class="small">Engine</text>
+  <text x="1087" y="555" class="code">pricing-engine:latest</text>
+  <text x="1440" y="555" class="small">8082</text>
+  <text x="884" y="577" class="small">All tasks use public IPs in us-east-1a · desired count defaults to 0 for each service</text>
+  </g>
+  <g data-terraform="aws_iam_role.execution aws_iam_role_policy_attachment.execution_base aws_iam_role_policy.execution_secret">
+  <rect x="872" y="604" width="408" height="87" rx="10" class="credential"/>
+  <text x="886" y="628" class="heading">ECS execution role · ecsTaskExecutionRole</text>
+  <text x="886" y="649" class="small">Trusted principal ecs-tasks.amazonaws.com</text>
+  <text x="886" y="668" class="small">AWS-managed execution policy + scoped GetSecretValue</text>
+  </g>
+  <g data-terraform="aws_cloudwatch_log_group.pricing">
+  <rect x="1302" y="604" width="316" height="87" rx="10" class="compute"/>
+  <text x="1316" y="628" class="heading">CloudWatch Logs</text>
+  <text x="1316" y="649" class="small">/ecs/pricing-app · 3-day retention</text>
+  <text x="1316" y="668" class="small">One stream prefix per service</text>
+  </g>
+  <path d="M 1280 649 H 1300" class="arrow"/>
+  <rect x="40" y="733" width="792" height="443" rx="16" class="panel"/>
+  <text x="62" y="766" class="panel-title">Secrets Manager and task startup</text>
+  <text x="62" y="790" class="body">At task startup, ECS uses the execution role to fetch these secrets.</text>
+  <g data-terraform="ephemeral.random_password.database ephemeral.random_password.invitation_key">
+  <rect x="62" y="810" width="748" height="70" rx="10" class="credential"/>
+  <text x="76" y="834" class="heading">Terraform generation and storage</text>
+  <text x="76" y="855" class="small">Seven ephemeral DB passwords and one invitation key → eight write-only secret versions</text>
+  </g>
+  <g data-terraform="aws_secretsmanager_secret.pricing_db_backend_password aws_secretsmanager_secret_version.pricing_db_backend_password aws_secretsmanager_secret.invitation_key aws_secretsmanager_secret_version.invitation_key aws_secretsmanager_secret.account_db_mock_password aws_secretsmanager_secret_version.account_db_mock_password aws_secretsmanager_secret.pricing_db_mock_password aws_secretsmanager_secret_version.pricing_db_mock_password aws_secretsmanager_secret.recommend_db_mock_password aws_secretsmanager_secret_version.recommend_db_mock_password aws_secretsmanager_secret.pricing_db_engine_password aws_secretsmanager_secret_version.pricing_db_engine_password aws_secretsmanager_secret.account_db_engine_password aws_secretsmanager_secret_version.account_db_engine_password aws_secretsmanager_secret.recommend_db_engine_password aws_secretsmanager_secret_version.recommend_db_engine_password">
+  <rect x="62" y="888" width="748" height="24" rx="5" class="muted"/>
+  <text x="74" y="905" class="header">Terraform secret resource label</text>
+  <text x="492" y="905" class="header">ECS task definition binding</text>
+  <text x="74" y="928" class="code">RDS-managed master credential</text>
+  <text x="492" y="928" class="small">database initialization · Engine</text>
+  <rect x="62" y="933" width="748" height="23" rx="3" class="row-fill"/>
+  <text x="74" y="951" class="code">pricing_db_engine_password</text>
+  <text x="492" y="951" class="small">Engine</text>
+  <text x="74" y="974" class="code">account_db_engine_password</text>
+  <text x="492" y="974" class="small">Engine</text>
+  <rect x="62" y="979" width="748" height="23" rx="3" class="row-fill"/>
+  <text x="74" y="997" class="code">recommend_db_engine_password</text>
+  <text x="492" y="997" class="small">Engine</text>
+  <text x="74" y="1020" class="code">pricing_db_mock_password</text>
+  <text x="492" y="1020" class="small">Mock Server, Engine</text>
+  <rect x="62" y="1025" width="748" height="23" rx="3" class="row-fill"/>
+  <text x="74" y="1043" class="code">account_db_mock_password</text>
+  <text x="492" y="1043" class="small">Mock Server, Engine</text>
+  <text x="74" y="1066" class="code">recommend_db_mock_password</text>
+  <text x="492" y="1066" class="small">Mock Server, Engine</text>
+  <rect x="62" y="1071" width="748" height="23" rx="3" class="row-fill"/>
+  <text x="74" y="1089" class="code">pricing_db_backend_password</text>
+  <text x="492" y="1089" class="small">Backend, Engine</text>
+  <text x="74" y="1112" class="code">invitation_key</text>
+  <text x="492" y="1112" class="small">Backend</text>
+  </g>
+  <rect x="850" y="733" width="790" height="443" rx="16" class="panel"/>
+  <text x="872" y="766" class="panel-title">PostgreSQL and Terraform state</text>
+  <text x="872" y="790" class="body">Database placement, application connections, and start/stop behavior</text>
+  <g data-terraform="aws_db_instance.pricing aws_db_subnet_group.pricing aws_security_group.database">
+  <rect x="872" y="810" width="746" height="94" rx="10" class="data-store"/>
+  <text x="886" y="834" class="heading">Amazon RDS · pricing-app-db</text>
+  <text x="886" y="855" class="small">PostgreSQL 18.3 · db.t4g.micro · single-AZ · encrypted gp3 storage (20–1,000 GiB)</text>
+  <text x="886" y="874" class="small">Private subnet group spans both AZs · TCP 5432 from Backend, account processor, and Engine SGs</text>
+  <text x="886" y="893" class="small">Performance Insights enabled · backup retention 0 days · deletion protection off</text>
+  <rect x="872" y="908" width="746" height="24" rx="5" class="muted"/>
+  <text x="884" y="925" class="header">PostgreSQL client</text>
+  <text x="1082" y="925" class="header">Databases referenced by its task definition</text>
+  <text x="884" y="949" class="small">Backend</text>
+  <text x="1082" y="949" class="code">pricingdb</text>
+  <rect x="872" y="955" width="746" height="24" rx="3" class="row-fill"/>
+  <text x="884" y="973" class="small">Mock Server</text>
+  <text x="1082" y="973" class="code">pricingdb · accountdb · recommendationdb</text>
+  <text x="884" y="997" class="small">Engine</text>
+  <text x="1082" y="997" class="code">pricingdb · accountdb · recommendationdb</text>
+  </g>
+  <g data-terraform="aws_rds_instance_state.pricing terraform_data.resume_rds">
+  <rect x="872" y="1012" width="746" height="74" rx="10" class="data-store"/>
+  <text x="886" y="1036" class="heading">RDS state controls</text>
+  <text x="886" y="1057" class="small">Stop via aws_rds_instance_state · start and wait via terraform_data.resume_rds and AWS CLI</text>
+  <text x="886" y="1076" class="small">dormant.tfvars requests a stopped DB and disables the load balancer</text>
+  </g>
+  <g data-bootstrap="aws_s3_bucket.tfstate aws_s3_bucket_versioning.tfstate aws_s3_bucket_server_side_encryption_configuration.tfstate aws_s3_bucket_public_access_block.tfstate">
+  <rect x="872" y="1092" width="746" height="74" rx="10" class="muted"/>
+  <text x="886" y="1116" class="heading">S3 state backend · pricing-app-tfstate</text>
+  <text x="886" y="1137" class="small">Versioning · AES-256 · public access blocked · S3 lockfiles</text>
+  <text x="886" y="1156" class="small">State keys: terraform.tfstate and bootstrap.tfstate</text>
+  </g>
+  <text x="40" y="1210" class="source">Source: deploy/aws/main.tf and deploy/aws/bootstrap/main.tf · Counts refer to the main module&#x27;s declarations, grouped above.</text>
+</svg>

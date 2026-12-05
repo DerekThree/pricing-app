@@ -99,7 +99,7 @@ HTTP is sufficient because the notification is intentionally weak: it means only
 
 - PostgreSQL must represent enough processing state for consumers to identify unprocessed batches safely.
 - The Pricing Engine and Transaction Processor must check for unprocessed work on startup or restart.
-- The Pricing Engine receives a payload-free `POST /api/v1/work-available` and returns an empty
+- The Pricing Engine receives a payload-free `POST /api/v1/wake` and returns an empty
   HTTP 202 acknowledgement. This accepts the wake-up without confirming completed pricing.
   Its provider-owned contract is `pricing-engine/openapi.yaml`; the Transaction Processor's
   request-response details remain to be defined.

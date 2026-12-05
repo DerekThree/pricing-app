@@ -255,9 +255,9 @@ function Start-Local {
     Invoke-Native docker @('compose', 'version') -Capture | Out-Null
     $envPath = Join-Path $Local '.env'
     $credentialKeys = @(
-        'POSTGRES_INIT_PASSWORD', 'PRICING_BACKEND_PASSWORD', 'PRICING_ENGINE_PASSWORD',
-        'ACCOUNT_ENGINE_PASSWORD', 'ACCOUNT_MOCK_PASSWORD', 'RECOMMEND_ENGINE_PASSWORD',
-        'RECOMMEND_MOCK_PASSWORD', 'INVITATION_KEY', 'INVITE_MOCK_PASSWORD'
+        'POSTGRES_PASSWORD', 'PRICING_DB_BACKEND_PASSWORD', 'PRICING_DB_ENGINE_PASSWORD',
+        'ACCOUNT_DB_ENGINE_PASSWORD', 'ACCOUNT_DB_MOCK_PASSWORD', 'RECOMMEND_DB_ENGINE_PASSWORD',
+        'RECOMMEND_DB_MOCK_PASSWORD', 'INVITATION_KEY', 'PRICING_DB_MOCK_PASSWORD'
     )
     if (-not (Test-Path -LiteralPath $envPath)) {
         $lines = $credentialKeys | ForEach-Object { "$_=$(New-Password)" }

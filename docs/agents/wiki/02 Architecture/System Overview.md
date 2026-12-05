@@ -81,7 +81,7 @@ dashboard route loader/action
 ### Pricing evaluation
 
 The simulator submits account records to the Mock Account Processor, which persists them and
-returns HTTP 202. Startup and payload-free `POST /api/v1/work-available` requests share one serial
+returns HTTP 202. Startup and payload-free `POST /api/v1/wake` requests share one serial
 run in `PricingService`. `PricingController` acknowledges wake-ups with an empty HTTP 202 response.
 The run discovers Account Outbox rows, processes each batch through the existing evaluator, and
 scans again until no work remains. Recommendations and their outbox commit before source

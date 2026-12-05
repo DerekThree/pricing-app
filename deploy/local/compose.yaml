@@ -5,15 +5,17 @@ services:
     image: postgres:16
     container_name: pricing-postgres
     environment:
-      POSTGRES_DB: pricingdb
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in deploy/local/.env}
       POSTGRES_USER: pricinguser
-      POSTGRES_PASSWORD: ${POSTGRES_INIT_PASSWORD:?Set POSTGRES_INIT_PASSWORD in deploy/local/.env}
+      POSTGRES_DB: pricingdb
     ports:
       - "5432:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U pricinguser -d pricingdb"]
+      test:
+        - CMD-SHELL
+        - pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"
       interval: 5s
       timeout: 5s
       retries: 5
@@ -25,10 +27,10 @@ services:
       dockerfile: pricing-backend/Dockerfile
     container_name: pricing-backend
     environment:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/pricingdb
-      PRICING_BACKEND_USERNAME: pricingdb_backend
-      PRICING_BACKEND_PASSWORD:
-        ${PRICING_BACKEND_PASSWORD:?Set PRICING_BACKEND_PASSWORD in deploy/local/.env}
+      PRICING_DB_URL: jdbc:postgresql://postgres:5432/pricingdb
+      PRICING_DB_BACKEND_USER: pricingdb_backend
+      PRICING_DB_BACKEND_PASSWORD:
+        ${PRICING_DB_BACKEND_PASSWORD:?Set PRICING_DB_BACKEND_PASSWORD in deploy/local/.env}
       INVITATION_KEY: ${INVITATION_KEY:?Set INVITATION_KEY in deploy/local/.env}
       DASHBOARD_ORIGIN: http://localhost:5173
     ports:
@@ -50,18 +52,18 @@ services:
       dockerfile: pricing-mock-server/Dockerfile
     container_name: pricing-mock-server
     environment:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/accountdb
-      ACCOUNT_MOCK_USERNAME: accountdb_mock_server
-      ACCOUNT_MOCK_PASSWORD:
-        ${ACCOUNT_MOCK_PASSWORD:?Set ACCOUNT_MOCK_PASSWORD in deploy/local/.env}
-      INVITATION_STORE_URL: jdbc:postgresql://postgres:5432/pricingdb
-      INVITE_MOCK_USERNAME: pricingdb_mock_server
-      INVITE_MOCK_PASSWORD:
-        ${INVITE_MOCK_PASSWORD:?Set INVITE_MOCK_PASSWORD in deploy/local/.env}
-      ENGINE_WAKE_UP_URL: http://engine:8082/api/v1/work-available
-      RECOMMENDATION_STORE_URL: jdbc:postgresql://postgres:5432/recommendationdb
-      RECOMMEND_MOCK_USERNAME: recommendationdb_txn_processor
-      RECOMMEND_MOCK_PASSWORD: ${RECOMMEND_MOCK_PASSWORD}
+      ACCOUNT_DB_URL: jdbc:postgresql://postgres:5432/accountdb
+      ACCOUNT_DB_MOCK_USER: accountdb_mock_server
+      ACCOUNT_DB_MOCK_PASSWORD:
+        ${ACCOUNT_DB_MOCK_PASSWORD:?Set ACCOUNT_DB_MOCK_PASSWORD in deploy/local/.env}
+      PRICING_DB_URL: jdbc:postgresql://postgres:5432/pricingdb
+      PRICING_DB_MOCK_USER: pricingdb_mock_server
+      PRICING_DB_MOCK_PASSWORD:
+        ${PRICING_DB_MOCK_PASSWORD:?Set PRICING_DB_MOCK_PASSWORD in deploy/local/.env}
+      ENGINE_WAKE_UP_URL: http://engine:8082/api/v1/wake
+      RECOMMEND_DB_URL: jdbc:postgresql://postgres:5432/recommendationdb
+      RECOMMEND_DB_MOCK_USER: recommendationdb_txn_processor
+      RECOMMEND_DB_MOCK_PASSWORD: ${RECOMMEND_DB_MOCK_PASSWORD}
     ports:
       - "8081:8081"
     depends_on:
@@ -81,30 +83,30 @@ services:
       dockerfile: pricing-engine/Dockerfile
     container_name: pricing-engine
     environment:
-      POSTGRES_INIT_USERNAME: pricinguser
-      POSTGRES_INIT_PASSWORD: ${POSTGRES_INIT_PASSWORD}
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/pricingdb
-      SPRING_DATASOURCE_USERNAME: pricingdb_engine
-      SPRING_DATASOURCE_PASSWORD:
-        ${PRICING_ENGINE_PASSWORD:?Set PRICING_ENGINE_PASSWORD in deploy/local/.env}
-      PRICING_BACKEND_USERNAME: pricingdb_backend
-      PRICING_BACKEND_PASSWORD: ${PRICING_BACKEND_PASSWORD}
-      INVITE_MOCK_USERNAME: pricingdb_mock_server
-      INVITE_MOCK_PASSWORD: ${INVITE_MOCK_PASSWORD}
-      ACCOUNT_STORE_URL: jdbc:postgresql://postgres:5432/accountdb
-      ACCOUNT_STORE_USERNAME: accountdb_engine
-      ACCOUNT_STORE_PASSWORD:
-        ${ACCOUNT_ENGINE_PASSWORD:?Set ACCOUNT_ENGINE_PASSWORD in deploy/local/.env}
-      ACCOUNT_MOCK_USERNAME: accountdb_mock_server
-      ACCOUNT_MOCK_PASSWORD: ${ACCOUNT_MOCK_PASSWORD}
-      RECOMMENDATION_STORE_URL: jdbc:postgresql://postgres:5432/recommendationdb
-      RECOMMENDATION_STORE_USERNAME: recommendationdb_engine
-      RECOMMENDATION_STORE_PASSWORD:
-        ${RECOMMEND_ENGINE_PASSWORD:?Set RECOMMEND_ENGINE_PASSWORD in deploy/local/.env}
-      RECOMMEND_MOCK_USERNAME: recommendationdb_txn_processor
-      RECOMMEND_MOCK_PASSWORD:
-        ${RECOMMEND_MOCK_PASSWORD:?Set RECOMMEND_MOCK_PASSWORD in deploy/local/.env}
-      TRANSACTION_PROCESSOR_WAKE_UP_URL: http://mock-server:8081/api/v1/mock/txn/wake
+      POSTGRES_USER: pricinguser
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      PRICING_DB_URL: jdbc:postgresql://postgres:5432/pricingdb
+      PRICING_DB_ENGINE_USER: pricingdb_engine
+      PRICING_DB_ENGINE_PASSWORD:
+        ${PRICING_DB_ENGINE_PASSWORD:?Set PRICING_DB_ENGINE_PASSWORD in deploy/local/.env}
+      PRICING_DB_BACKEND_USER: pricingdb_backend
+      PRICING_DB_BACKEND_PASSWORD: ${PRICING_DB_BACKEND_PASSWORD}
+      PRICING_DB_MOCK_USER: pricingdb_mock_server
+      PRICING_DB_MOCK_PASSWORD: ${PRICING_DB_MOCK_PASSWORD}
+      ACCOUNT_DB_URL: jdbc:postgresql://postgres:5432/accountdb
+      ACCOUNT_DB_ENGINE_USER: accountdb_engine
+      ACCOUNT_DB_ENGINE_PASSWORD:
+        ${ACCOUNT_DB_ENGINE_PASSWORD:?Set ACCOUNT_DB_ENGINE_PASSWORD in deploy/local/.env}
+      ACCOUNT_DB_MOCK_USER: accountdb_mock_server
+      ACCOUNT_DB_MOCK_PASSWORD: ${ACCOUNT_DB_MOCK_PASSWORD}
+      RECOMMEND_DB_URL: jdbc:postgresql://postgres:5432/recommendationdb
+      RECOMMEND_DB_ENGINE_USER: recommendationdb_engine
+      RECOMMEND_DB_ENGINE_PASSWORD:
+        ${RECOMMEND_DB_ENGINE_PASSWORD:?Set RECOMMEND_DB_ENGINE_PASSWORD in deploy/local/.env}
+      RECOMMEND_DB_MOCK_USER: recommendationdb_txn_processor
+      RECOMMEND_DB_MOCK_PASSWORD:
+        ${RECOMMEND_DB_MOCK_PASSWORD:?Set RECOMMEND_DB_MOCK_PASSWORD in deploy/local/.env}
+      TRANSACTION_PROCESSOR_WAKE_UP_URL: http://mock-server:8081/api/v1/txn/wake
     ports:
       - "8082:8082"
     depends_on:

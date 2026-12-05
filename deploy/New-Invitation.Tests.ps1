@@ -72,7 +72,7 @@ Describe 'Invitation commands' {
     It 'uses the local env file and Backend when creating a local invitation' {
         $Local = $TestDrive
         Set-Content -LiteralPath (Join-Path $Local '.env') -Value @(
-            'PRICING_BACKEND_PASSWORD=database-password'
+            'PRICING_DB_BACKEND_PASSWORD=database-password'
             'INVITATION_KEY="test local key" # owner key'
         )
 

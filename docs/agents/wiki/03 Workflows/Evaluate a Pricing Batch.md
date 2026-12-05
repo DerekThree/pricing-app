@@ -9,7 +9,7 @@ tags:
 # Evaluate a Pricing Batch
 
 The standalone Pricing Engine discovers pending account records on startup and HTTP wake-ups.
-`PricingController` accepts payload-free `POST /api/v1/work-available` requests with an empty
+`PricingController` accepts payload-free `POST /api/v1/wake` requests with an empty
 HTTP 202 response. This acknowledges the wake-up without confirming completed pricing.
 The Backend owns pricing data CRUD and no longer exposes a synchronous batch endpoint.
 

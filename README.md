@@ -33,9 +33,9 @@ There are three ways to run the app
 Requires **Java 21**, **Node.js/npm**, and **PostgreSQL** on port 5432 with `pricingdb` created.
 Start the Engine first to create `accountdb` and `recommendationdb` and initialize all three stores.
 Initialization reuses the Pricing Store's `spring.datasource.url`.
-`POSTGRES_INIT_USERNAME` and `POSTGRES_INIT_PASSWORD` provide the privileged login for
+`POSTGRES_USER` and `POSTGRES_PASSWORD` provide the privileged login for
 database and login creation, Flyway migrations, and grants. Engine provisions the Mock Server
-Account Store login using the same `ACCOUNT_MOCK_USERNAME` and `ACCOUNT_MOCK_PASSWORD`
+Account Store login using the same `ACCOUNT_DB_MOCK_USER` and `ACCOUNT_DB_MOCK_PASSWORD`
 settings that Mock Server uses to connect.
 
 **Terminal 1 — Dashboard**
@@ -50,9 +50,9 @@ npm run dev
 
 ```powershell
 cd .\pricing-backend
-$env:SPRING_DATASOURCE_URL = 'jdbc:postgresql://localhost:5432/pricingdb'
-$env:PRICING_BACKEND_USERNAME = 'pricingdb_backend'
-$env:PRICING_BACKEND_PASSWORD = Read-Host 'Backend Pricing Store password'
+$env:PRICING_DB_URL = 'jdbc:postgresql://localhost:5432/pricingdb'
+$env:PRICING_DB_BACKEND_USER = 'pricingdb_backend'
+$env:PRICING_DB_BACKEND_PASSWORD = Read-Host 'Backend Pricing Store password'
 .\mvnw.cmd -f invitation-auth/pom.xml clean install
 .\mvnw.cmd spring-boot:run
 ```
@@ -61,10 +61,10 @@ $env:PRICING_BACKEND_PASSWORD = Read-Host 'Backend Pricing Store password'
 
 ```powershell
 cd .\pricing-mock-server
-$env:SPRING_DATASOURCE_URL = 'jdbc:postgresql://localhost:5432/accountdb'
-$env:ACCOUNT_MOCK_USERNAME = 'accountdb_mock_server'
-$env:ACCOUNT_MOCK_PASSWORD = Read-Host 'Account database password'
-$env:INVITE_MOCK_PASSWORD = Read-Host 'Mock Server invitation database password'
+$env:ACCOUNT_DB_URL = 'jdbc:postgresql://localhost:5432/accountdb'
+$env:ACCOUNT_DB_MOCK_USER = 'accountdb_mock_server'
+$env:ACCOUNT_DB_MOCK_PASSWORD = Read-Host 'Account database password'
+$env:PRICING_DB_MOCK_PASSWORD = Read-Host 'Mock Server invitation database password'
 .\mvnw.cmd -f ../pricing-backend/invitation-auth/pom.xml clean install
 .\mvnw.cmd spring-boot:run
 ```
@@ -111,7 +111,7 @@ the Engine reuses the Pricing Store URL with that login to create `accountdb` an
 logins their permissions. Backend and Mock Server production Flyway are disabled.
 For manual Compose startup, set all eight passwords and a random `INVITATION_KEY` in `.env`.
 Leave `INVITATION_KEY` unset in the shell so Compose uses the same file value as option 7.
-The privileged initialization login uses `POSTGRES_INIT_PASSWORD`.
+The privileged initialization login uses `POSTGRES_PASSWORD`.
 To discard local database data and initialize again:
 
 ```powershell
@@ -190,14 +190,13 @@ To be filled out.
 Terraform in `deploy/aws/` uses the existing VPC, public subnets for ALB/ECS, and private subnets
 for one RDS PostgreSQL instance. Route 53 points the application hostname at the ALB, which
 terminates TLS on port 443 with a DNS-validated ACM certificate. The ALB security group
-restricts access to the configured IP range. See the [AWS HTTPS setup](docs/aws-https-setup.md)
-for DNS prerequisites, certificate renewal, and verification.
+allows HTTPS from any IPv4 address. See the [AWS HTTPS setup](docs/aws-https-setup.md) for
+DNS prerequisites, certificate renewal, and verification.
 
 ### Routing and health
 
-- The public HTTPS ALB returns `404` for `/api/v1/mock/txn/wake` at priority 1. Engine calls
-  that endpoint through private Cloud Map DNS.
-- The ALB sends other `/api/v1/mock/*` traffic to `pricing-mock-server-tg` on port 8081 at
+- Engine calls `POST /api/v1/txn/wake` through private Cloud Map DNS.
+- The ALB sends `/api/v1/mock/*` traffic to `pricing-mock-server-tg` on port 8081 at
   priority 2, including the WebSocket upgrade for `/api/v1/mock/txn/batches`.
 - The Dashboard ECS task publishes `TXN_PROCESSOR_WS_URL` in `/config.js` as
   `wss://www.flasearell.com/api/v1/mock/txn/batches`.

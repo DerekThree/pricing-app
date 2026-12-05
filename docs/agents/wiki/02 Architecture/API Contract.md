@@ -29,7 +29,7 @@ The Maven build generates Spring interfaces in `com.pricing.backend.generated.ap
 
 The engine uses the same Maven generation pattern with `com.pricing.engine.generated.api` and
 `com.pricing.engine.generated.model`. `PricingController` implements `PricingApi` and delegates
-to `PricingService`. The payload-free `POST /api/v1/work-available` returns an empty HTTP 202
+to `PricingService`. The payload-free `POST /api/v1/wake` returns an empty HTTP 202
 acknowledgement; it does not confirm completed pricing or persisted recommendations.
 
 ## Dashboard generation

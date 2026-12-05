@@ -17,8 +17,7 @@ secure WebSocket connections. It also provides the HTTPS origin for Magic Link i
    a Route 53 A alias for `www` that targets the ALB. [Route 53 aliases for load balancers](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/routing-to-elb-load-balancer.html)
 
 The certificate and application endpoint cover `www.flasearell.com`. Use the full HTTPS URL
-printed by Start. The public ALB listens on port 443 only, with ingress limited by the Terraform
-variable `allowed_http_cidr`.
+printed by Start. The public ALB accepts HTTPS on port 443 from any IPv4 address (`0.0.0.0/0`).
 
 ## Traffic through the ALB
 
@@ -27,7 +26,6 @@ following HTTPS listener rules in priority order.
 
 | Priority | Request path | Destination |
 |---|---|---|
-| 1 | `/api/v1/mock/txn/wake` | ALB returns `404` because wake-ups are internal |
 | 2 | `/api/v1/mock/*` | Mock Server on port 8081, including the WebSocket upgrade |
 | 3 | `/api/*` | Backend on port 8080 |
 | Default | All other paths | Dashboard on port 5173 |
@@ -44,13 +42,13 @@ Dashboard origin. Server-to-server wake-ups use private Cloud Map DNS.
   `secretsmanager:GetSecretValue` on that secret in `us-east-1`. Menu options 6, 8, and 10
   send the key as a bearer credential to the Backend's create, delete, and list endpoints
   at `https://www.flasearell.com`.
-- Backend uses `SPRING_DATASOURCE_URL` for `pricingdb` with
-  `PRICING_BACKEND_USERNAME=pricingdb_backend` and the ECS-injected
-  `PRICING_BACKEND_PASSWORD`. The Engine creates the invitation table and grants Backend access.
-- Mock Server uses `SPRING_DATASOURCE_URL` for `accountdb` and
-  `RECOMMENDATION_STORE_URL` for `recommendationdb`. Its separate `INVITATION_STORE_URL`
+- Backend uses `PRICING_DB_URL` for `pricingdb` with
+  `PRICING_DB_BACKEND_USER=pricingdb_backend` and the ECS-injected
+  `PRICING_DB_BACKEND_PASSWORD`. The Engine creates the invitation table and grants Backend access.
+- Mock Server uses `ACCOUNT_DB_URL` for `accountdb` and `RECOMMEND_DB_URL` for
+  `recommendationdb`. Its separate `PRICING_DB_URL`
   points to `pricingdb` on the same RDS instance. ECS sets
-  `INVITE_MOCK_USERNAME=pricingdb_mock_server` and injects `INVITE_MOCK_PASSWORD`
+  `PRICING_DB_MOCK_USER=pricingdb_mock_server` and injects `PRICING_DB_MOCK_PASSWORD`
   from Secrets Manager. The Engine grants that login read-only access to invitations.
 - Both APIs set `DASHBOARD_ORIGIN=https://www.flasearell.com`. Leave the Dashboard's
   `BACKEND_API_URL` and `ACCOUNT_PROCESSOR_API_URL` unset in ECS so browser calls use
@@ -79,8 +77,8 @@ resolved to a replacement ALB after restart.
 
 ### Invitation smoke test
 
-1. From an allowed IP, create a test invitation. Open its link in a fresh browser session
-   and confirm the browser trusts the certificate. Select **Enter App**. In the Network
+1. Create a test invitation. Open its link in a fresh browser session and confirm the browser
+   trusts the certificate. Select **Enter App**. In the Network
    panel, verify that `POST /api/v1/invitations/enter` returns `204` with
    `Cache-Control: no-store` and a `Set-Cookie` header. The unsigned cookie value should
    match the query token and have `Secure`, `HttpOnly`, `SameSite=Lax`, and `Path=/api`,

@@ -10,8 +10,10 @@ The React Dashboard builds to static files but currently runs in an ECS Fargate 
 
 ## Options Considered
 
-- **Keep Dashboard on ECS behind ALB.** Existing deployment and IP restriction; requires a running Fargate task and ALB.
-- **Serve Dashboard from private S3 through CloudFront.** Removes Dashboard compute, provides HTTPS and CDN delivery; requires static deployment, SPA route handling, and a different IP-filtering mechanism if IP-only access remains necessary.
+- **Keep Dashboard on ECS behind ALB.** The ALB accepts HTTPS from any IPv4 address.
+  This option requires a running Fargate task and ALB.
+- **Serve Dashboard from private S3 through CloudFront.** Removes Dashboard compute and provides
+  HTTPS and CDN delivery. This option requires static deployment and SPA route handling.
 
 ## Decision
 
