@@ -1,6 +1,20 @@
-# Planned Architecture
+# System Architecture
 
-Status: partially implemented; parallel Pricing Engine workers are implemented, while some downstream behavior remains planned
+**Table of contents**
+
+- [1. Project purpose](#1-project-purpose)
+- [2. High-level system](#2-high-level-system)
+- [3. Dashboard / pricing data](#3-dashboard--pricing-data)
+- [4. Simulator](#4-simulator)
+- [5. Pricing Engine](#5-pricing-engine)
+- [6. Recommendation vs transaction processing](#6-recommendation-vs-transaction-processing)
+- [7. Recommendation store: POSTGRESQL](#7-recommendation-store-postgresql)
+- [8. Batch-ready notifications](#8-batch-ready-notifications)
+- [9. Transactional outbox](#9-transactional-outbox)
+- [10. Outbox wake-up ownership and recovery](#10-outbox-wake-up-ownership-and-recovery)
+- [11. Duplicate delivery / idempotency](#11-duplicate-delivery--idempotency)
+- [12. Documentation](#12-documentation)
+- [13. To Be Implemented](#13-to-be-implemented)
 
 ## 1. Project purpose
 
@@ -13,13 +27,9 @@ A substantial **Dashboard + Spring Boot backend + PostgreSQL
 Pricing Store** already exists. It manages pricing data such as Pricing Plans and Pricing Plan Fees,
 Eligibility Reasons and Conditions, Account Attributes, Products, and Regions.
 
-The project has already consumed substantial development time, so future
-work should favor **new architectural capabilities over additional
-dashboard convenience features**.
+<a name="2-high-level-planned-system"></a>
 
-## 2. High-level planned system
-
-Conceptually:
+## 2. High-level system
 
 ```mermaid
 flowchart TD
@@ -37,6 +47,7 @@ flowchart TD
     Spacer ~~~ TransactionProcessor
     RecommendationStore --> TransactionProcessor[Mock Transaction Processor<br/>Spring Boot]
     PricingEngine --> |Batch ready<br/>HTTP | TransactionProcessor
+    TransactionProcessor -->|Recommendations over WebSocket| Simulator
 
     classDef interface fill:#0000FF,stroke:#000099,color:#FFFFFF
     classDef mockProcessor fill:#00FF00,stroke:#008000,color:#003300
@@ -56,11 +67,26 @@ flowchart TD
 The Pricing Engine reads pricing data from PostgreSQL while
 processing persisted account batches.
 
-The Account Processor and Transaction Processor are outside the pricing
-system. Both are mocked by the simulator/test environment, but their
-boundaries should behave as if they were independent external systems.
+The Account Processor and Transaction Processor are external to the pricing system.
+The Simulator uses the Mock Server's implementations of both boundaries.
 
-## 3. Dashboard / pricing data - IMPLEMENTED
+The Pricing Store, Account Store, and Recommendation Store are separate PostgreSQL databases.
+In AWS they run on one RDS instance. The deployment configures health checks and sends container
+logs to CloudWatch.
+
+### Browser access and API contracts
+
+The Backend stores invitation token hashes. When a visitor enters through an invitation link,
+the Backend sets an HttpOnly cookie and records the latest access time. The Backend and Mock Server
+use the shared invitation library to validate the cookie against the Pricing Store. The Mock Server
+uses a read-only invitation login for account submissions and the results WebSocket handshake.
+Wake-ups use private service endpoints in AWS. [AWS HTTPS setup](aws-https-setup.md)
+
+The Backend and Mock Server own their HTTP contracts. The Dashboard uses separate generated clients
+for pricing data and account submission. The Mock Server also owns the versioned WebSocket message
+schema. [Simulator contracts](simulator-architecture.md#contracts-and-generated-clients)
+
+## 3. Dashboard / pricing data
 
 The dashboard manages pricing data used by the Pricing Engine:
 
@@ -76,176 +102,137 @@ The dashboard manages pricing data used by the Pricing Engine:
 PostgreSQL is appropriate here because the pricing data has
 substantial relational structure.
 
-### Pricing Plan lifecycle - IMPLEMENTED
+Fees and Account Attributes store their applicable Product Types. An Eligibility Reason applies to
+the Product Types shared by all Account Attributes used in its conditions. A reason with no
+conditions applies to every Product Type. The Dashboard uses these rules to filter choices.
+[ADR 0003](ADR/0003-use-product-type-applicability-for-shared-pricing-data.md)
 
-Current design uses a **date-based lifecycle**:
+The Backend checks relationships and lifecycle rules, and PostgreSQL enforces database constraints.
+The Engine records expected evaluation failures as per-account or per-Fee Request outcomes.
+[Validation matrix](Validations.md)
+
+### Pricing Plan lifecycle
+
+Pricing Plans follow a date-based lifecycle.
 
 **Scheduled → Active → Past**
 
-The application's current/business date determines the stage.
+The Backend's Application Date determines the stage and which dates the Dashboard allows in the
+Pricing Plan form. Each account's Pricing Date determines which plan the Engine uses for evaluation.
 
-Current proposed mutability:
+The lifecycle governs which fields can change.
 
--   **Scheduled:** fully mutable.
--   **Active:** only Plan Name and Active Through can change.
--   **Past:** only Plan Name can change.
+- **Scheduled:** All fields and Fees can change, and the plan can be deleted.
+- **Active:** Only Plan Name and Active Through can change. The plan cannot be deleted.
+- **Past:** Only Plan Name can change. The plan can be deleted.
 
 The objective is **historical pricing integrity**: pricing data changes
 today must not silently alter what an effective/historical pricing plan
 meant previously.
 
-The backend already restricts updates to Fees, Eligibility Reasons and
-Account Attributes when those changes would indirectly modify
-active/past pricing plans.
+The Backend protects shared Fee, Eligibility Reason, and Account Attribute definitions once they
+are referenced. Their names remain editable. [Pricing Plan lifecycle ADR](ADR/0001-use-a-date-based-pricing-plan-lifecycle.md) · [Shared pricing data ADR](ADR/0002-restrict-updates-to-shared-pricing-data.md)
 
-This is **important domain correctness**, not mere UI polish.
+## 4. Simulator
 
-## 4. Dashboard scope
+The Dashboard Simulator submits account batches to `POST /api/v1/mock/acc/batch` on the Mock
+Account Processor. The processor persists each batch in PostgreSQL and wakes the standalone
+Pricing Engine. The Engine processes the batch, saves its recommendations, and wakes the Mock
+Transaction Processor at the private `POST /api/v1/txn/wake` endpoint. The processor reads
+pending recommendations from PostgreSQL and sends the batch to the connected Dashboard over
+WebSocket at `/api/v1/mock/txn/batches`. Both mock processors run in the Spring Boot Mock Server.
 
-Finish work necessary for historical integrity, lifecycle correctness,
-important backend validation, preventing invalid pricing data, and
-correctness of relationships.
+In AWS, the public ALB terminates TLS at `https://www.flasearell.com` and routes
+`/api/v1/mock/*` traffic to the Mock Server ahead of the general `/api/*` Backend rule. Services
+reach the wake-up endpoints through private Cloud Map DNS. The Dashboard sends its invitation
+cookie on the shared origin for both batch submissions and WebSocket connections.
+[AWS HTTPS setup](aws-https-setup.md)
 
-Avoid substantial additional time on convenience features, sophisticated
-form behavior, prettier abstractions, unnecessary refactoring, or
-elaborate frontend prevention of errors already safely rejected by the
-backend.
+## 5. Pricing Engine
 
-The next major value comes from the **pricing engine and distributed
-processing architecture**.
+The standalone Spring Boot Engine processes persisted account batches asynchronously. It reads
+pricing definitions from the Pricing Store and batch input from the Account Store, then writes
+transaction recommendations to the Recommendation Store. The Backend owns pricing data changes.
 
-## 5. Simulator - FIRST ITERATION IMPLEMENTED
+### Startup and worker scheduling
 
-The simulator is a testing tool that tests the pricing system.
-It will send a request to mock Account Processor and receive report
-about transaction recommendations from mock Transaction Processor.
+In AWS, Terraform provisions infrastructure and runtime database secrets. RDS manages the master
+password. On startup, the Engine initializes the three stores, creates PostgreSQL roles as needed,
+runs Flyway migrations, and applies database grants.
 
-On the upstream side, the Mock Account Processor:
+AWS Start waits for the Engine to become healthy before deploying the other services. The
+`/openapi.yaml` health check indicates successful database initialization. Pending batches and
+downstream service availability are independent of readiness.
+[ADR 0009](ADR/0009-automate-aws-and-postgresql-initialization.md)
 
--   accepts or constructs account information/scenarios;
--   processes and stores the account batch;
--   notifies the Pricing Engine that the persisted account batch is ready
-    for processing.
+Before the initial Account Store drain, the Engine checks for pending Recommendation Outbox rows
+and starts an asynchronous Transaction Processor wake-up if any exist. It then starts workers up
+to `ENGINE_MAX_WORKERS` (default `3` per instance). A bodyless `POST /api/v1/wake` returns an empty
+HTTP `202` and starts at most one worker when capacity is available. Wake-ups at capacity are
+ignored. [Engine API contract](../pricing-engine/openapi.yaml)
 
-The Pricing Engine then processes the persisted account batch rather than
-receiving the full batch as a transient notification payload.
+Each worker claims one Account Outbox row with `processed = false AND error IS NULL` using
+`FOR UPDATE SKIP LOCKED`. The worker holds the Account Store claim transaction while it remains
+valid. Different workers and Engine instances can process separate batches concurrently, and
+batches can finish out of order. A worker keeps its slot through evaluation and recovery, then
+claims another batch. When no row can be claimed, it commits the empty claim and releases its
+slot under the same lock used for admission. A healthy idle Engine waits for a wake-up.
 
-On the downstream side, the Mock Transaction
-Processor can consume persisted transaction recommendations after being
-notified that a recommendation batch is ready.
+### Batch evaluation
 
-Mock Account Processor and Mock Transaction processor will be located on Mock Server.
-A Spring Boot server dedicated to house these two services.
+The Engine loads accounts, attributes, and Fee Requests under the claim. Each account retains its
+own Pricing Date. The Engine reads one immutable pricing data snapshot per evaluation using a
+read-only `REPEATABLE_READ` transaction. PostgreSQL filters candidate Pricing Plans to those active
+on at least one date in the batch. Java resolves the remaining rules against that snapshot.
+[ADR 0004](ADR/0004-choose-pricing-engine-evaluation-location.md)
 
-The Mock Server uses the shared `/api/v1/mock/*` routing prefix:
+For each account, the Engine matches the Branch code, resolves the Region by Branch membership,
+then ZIP code, then state, and selects a Pricing Plan by Product, Region, and Pricing Date. It
+validates the attributes required by the requested Fees. An Eligibility Reason is satisfied when
+all its conditions match. Any satisfied reason waives the fee. Otherwise the Engine calculates the
+flat or percentage charge and rounds to two decimal places using `HALF_UP`. Expected account and
+Fee Request errors become outcome statuses. Account failures are isolated to their account, and
+Fee Request failures to their request. [Validation matrix](Validations.md#pricing-engine--recommendation-store)
 
-- `POST /api/v1/mock/acc/batch`: submit an account batch to the Mock Account Processor.
-- `POST /api/v1/txn/wake`: private wake-up endpoint for the Mock Transaction Processor.
+### Result persistence and notification
 
-The Transaction Processor wake-up carries no `batchId`; it signals the processor to query
-PostgreSQL for pending recommendations. No Transaction Processor batch-submission endpoint is
-currently planned.
+Before loading a claimed batch, the Engine checks for its Recommendation Outbox row, regardless
+of that row's `processed` flag. If the row exists, the Engine preserves the result and completes
+only the Account Outbox update. Otherwise it evaluates the batch and commits the recommendations
+and their outbox row together in the Recommendation Store. Its unique `batchId` prevents a second
+result from committing, even if the original Account Store claim is lost and another worker claims
+the same batch. A conflict on the Recommendation Outbox primary key during a storage retry identifies
+output already committed, including when a commit acknowledgement was lost.
+[Recommendation Store schema](DB%20Schemas/recommendation-store-schema.md)
 
-The public ALB terminates TLS for `https://www.flasearell.com`, returns `404` for the wake-up path,
-and forwards other `/api/v1/mock/*` traffic to Mock Server ahead of the `/api/*` Backend rule.
-Engine sends wake-ups through private Cloud Map DNS. The Dashboard sends its invitation cookie
-on the shared origin for HTTPS batch submissions and secure WebSocket connections. See the
-[AWS HTTPS setup](aws-https-setup.md) for DNS, TLS, and routing details.
+After storing or recognizing the result on a storage retry, the Engine starts an asynchronous
+HTTP wake-up to the Transaction Processor. It then sets `processed = true` in the Account Outbox
+and commits the Account Store transaction. Wake-up delivery uses bounded in-memory retries.
+Delivery failure leaves the recommendations available for downstream discovery.
 
-In first iteration, the simulator sends an HTTP request directly to the pricing 
-engine located in Pricing API back end server and receives an HTTP response with
-transaction recommendations.
+### Failure recovery
 
-## 6. Pricing Engine
+After bounded retries for a temporary database failure, the affected worker checks the unavailable
+store's connectivity every five seconds by default, then resumes the pending operation. While
+the recommendation commit is unconfirmed, it retains the calculated result and holds the Account
+claim transaction while it remains usable. Once recommendations have committed, it retries only
+the Account Outbox update by `batchId`, using a new transaction if needed. Other workers can start
+and claim batches within the instance cap while the Account Store is available. A restart
+recalculates eligible batches whose results never committed.
 
-### Relocation implementation status
+For unexpected non-temporary evaluation errors, the Engine logs the exception and stores its
+type, message, and stack trace as JSON in Account Outbox `error`. The worker commits the error in
+the Account claim transaction, leaves `processed = false`, and attempts another batch. Clearing
+`error` to SQL `NULL` restores eligibility for the next startup, wake-up, or completion-triggered
+scan. If the error write is interrupted, the worker keeps the unsaved error
+through recovery and attempts to reclaim that same eligible batch if its transaction was lost.
+It discards the unsaved error if it cannot reclaim the batch, or completes the Account Outbox
+update if recommendations have already committed.
 
-Ticket 01 provides the standalone `pricing-engine/` Spring Boot server, the relocated evaluator,
-and the immutable pricing data snapshot loader. Pricing data CRUD and Pricing Store migrations remain
-in `pricing-backend/`; the engine validates that existing schema without applying migrations.
-Its pricing data-read mappings do not depend on the Backend executable.
+## 6. Recommendation vs transaction processing
 
-Ticket 02 removed the Backend synchronous batch endpoint and introduced a serial startup drain. That was an earlier implementation stage, superseded by the parallel-worker design in [ADR 0008](ADR/0008-process-pricing-batches-in-parallel.md). JPA repositories read accounts with per-account Pricing Dates and map existing evaluator output into relational recommendation records. The recommendation batch, account outcomes, Fee Request outcomes, satisfied Eligibility Reasons, and uniquely keyed Recommendation Outbox row commit in one local transaction. A separate Account Store transaction marks source completion afterward. Recommendation migrations belong to the engine; Pricing Store and Account Store migrations retain their existing owners.
-
-Ticket 03 introduced the Engine's HTTP wake-up endpoint, owned by its OpenAPI contract.
-The payload-free request returns HTTP 202 without waiting for completed pricing.
-The current `EngineController` delegates to `EngineService`, which admits concurrent workers
-up to each instance's configured cap. Startup fills available worker slots; an incoming wake-up
-starts another worker if capacity is available and is ignored at capacity. Workers keep discovering
-batches until no eligible unclaimed work remains, and worker completion releases capacity for
-coordinated discovery. There is no persistent wake-up queue, healthy idle polling, or global FIFO order.
-
-### Asynchronous processing and recovery
-
-The Pricing Engine runs as its own Spring Boot server and processes batches
-asynchronously.
-
-The asynchronous Pricing Engine preserves the existing pricing evaluation rules.
-
-The implemented Pricing Engine processes independent Pricing Batches concurrently.
-Each instance has a configurable worker cap (`ENGINE_MAX_WORKERS`, default `3`);
-calculating workers and workers waiting through retries or recovery all count toward
-that cap. Multiple Engine instances can process different batches at the same time.
-There is no global FIFO ordering guarantee.
-
-On startup, the engine starts workers up to the instance cap. An HTTP wake-up can
-start another worker while capacity remains; wake-ups at capacity are ignored.
-Each worker repeatedly claims eligible Account Outbox rows where
-`processed = false AND error IS NULL`, using `FOR UPDATE SKIP LOCKED`.
-The claim is held in an Account Store transaction while it remains valid, so
-another worker cannot claim the same batch. Each worker continues discovering
-work until no eligible, unclaimed batches remain. Worker completion releases
-a slot and coordinates discovery and admission so overlapping completions and
-wake-ups neither exceed the cap nor strand available work.
-
-Pricing data is captured when evaluation starts, not when the Account Processor
-accepts the batch. Temporary database failures receive bounded retries with
-delay. After the retry limit is reached, only the affected worker checks the
-unavailable store's connectivity periodically (every five seconds by default)
-and resumes its pending operation after recovery. The worker retains its slot;
-other workers can continue processing available batches within the cap.
-
-If a batch has been calculated but recommendation persistence fails, the worker
-retains the calculated result and retries storing that same result after database
-recovery. It does not recalculate the batch. Recommendation records and their
-outbox row commit together in the Recommendation Store. The separate Account
-Store transaction marks the source batch processed afterward; failure to update
-source completion does not invalidate committed recommendations.
-
-Unexpected non-temporary evaluation failures are logged and stored in the
-Account Outbox's nullable `error` column while leaving `processed = false`.
-Errored batches remain ineligible for discovery until that error is cleared.
-If storing the error is interrupted by an Account Store outage, the affected
-worker retains the exception and its slot through recovery and rechecks batch
-eligibility before writing it if the original claim was lost.
-
-See [ADR 0008 — Process Pricing Batches in parallel](ADR/0008-process-pricing-batches-in-parallel.md)
-for the concurrency, transaction-claim, and recovery rules.
-
-The Account Processor persists an account batch in PostgreSQL, then sends an HTTP
-notification to the Pricing Engine indicating that new account work may be available.
-The HTTP notification is a wake-up signal; PostgreSQL is the durable source of pending
-work, and the Pricing Engine queries it for unprocessed batches.
-
-The Pricing Engine reads and processes pending account batches, applies pricing data,
-and persists the resulting transaction recommendations in PostgreSQL. After recommendation
-records are persisted, it sends an HTTP notification to the Transaction Processor indicating
-that new recommendation work may be available. The Transaction Processor then queries the
-recommendation store for unprocessed work.
-
-On startup or restart, each consuming service checks PostgreSQL for unprocessed batches so
-recovery does not depend on preserving notification messages while the service is down.
-
-`batchId` remains the correlation identifier for persisted account batches and the resulting
-transaction recommendations. The HTTP wake-up notification does **not** include `batchId`; its
-only purpose is to tell the receiving service to check PostgreSQL for unprocessed work.
-
-## 7. Recommendation vs transaction processing
-
-The Pricing Engine should **not simply hand transaction recommendations
-directly to the Transaction Processor as transient messages**.
-
-Instead:
+The Pricing Engine persists transaction recommendations in PostgreSQL and sends an HTTP wake-up
+to the Transaction Processor. The processor reads the committed recommendations from the store.
 
 ```mermaid
 flowchart TD
@@ -272,79 +259,31 @@ Reasons:
 A transaction recommendation is data, not a separate architectural
 service.
 
-## 8. Recommendation store: POSTGRESQL
+## 7. Recommendation store: POSTGRESQL
 
-Transaction recommendations will be stored in **PostgreSQL**.
+The PostgreSQL Recommendation Store holds the Engine's append-only recommendation records.
+The Engine commits each recommendation batch, its records, and its outbox row in one local
+transaction. The Transaction Processor reads committed results through the Recommendation
+Store's data contract.
 
-The recommendation store is separate in purpose from the Pricing Store
-data, even if both use PostgreSQL. Recommendation data is generated by the
-Pricing Engine and is expected to be primarily append-oriented / immutable after
-calculation.
+## 8. Batch-ready notifications
 
-Using PostgreSQL allows the recommendation batch, its recommendation records,
-and the corresponding outbox row to be persisted atomically in one database
-transaction.
+Producers send an HTTP wake-up after persisting work in PostgreSQL. The Account Processor wakes
+the Pricing Engine for account batches, and the Pricing Engine wakes the Transaction Processor
+for recommendation batches. Wake-ups carry neither `batchId` nor batch records. Consumers query
+the relevant store for pending batches on wake-up and at startup, so missed notifications leave
+work discoverable. [ADR 0005](ADR/0005-Use-HTTP-for-batch-ready-notifications.md)
 
-The Transaction Processor can read recommendations from that PostgreSQL store.
+The Pricing Engine accepts `POST /api/v1/wake` on port 8082 by default and returns HTTP 202
+with an empty body before processing finishes. Its contract is `pricing-engine/openapi.yaml`.
 
-The important point is an intentional recommendation data contract rather than
-the Transaction Processor arbitrarily depending on unrelated internal Pricing
-Engine persistence structures.
+In AWS, Terraform builds each wake-up URL from the destination's private Cloud Map name, port,
+and path. Spring reads the URLs at startup from ECS environment variables
+`ENGINE_WAKE_UP_URL` (Account Processor) and `TRANSACTION_PROCESSOR_WAKE_UP_URL`
+(Pricing Engine). The Dashboard resolves relative API paths against its HTTPS origin and gets
+the secure WebSocket URL for Transaction Processor batches on the same hostname from its ECS task.
 
-## 9. Batch-ready notifications
-
-There are two notification boundaries:
-
-1.  **Account Processor → Pricing Engine:** new account work may be available.
-2.  **Pricing Engine → Transaction Processor:** new recommendation work may be available.
-
-The notification is a **wake-up signal**, not the durable representation of work. The
-business records are persisted in PostgreSQL before notification, and the consumer queries
-the relevant PostgreSQL store for unprocessed batches.
-
-Consumers also query PostgreSQL for unprocessed batches when they start or restart. Work
-therefore remains discoverable even when a consumer was unavailable when the notification
-was originally attempted.
-
-## 10. Notification transport: HTTP
-
-The producing service calls an endpoint on the downstream service after persisting new work.
-The receiving service uses the request as a signal to check PostgreSQL for unprocessed batches;
-it does not receive the batch records in the notification payload.
-
-HTTP is intentionally used as a lightweight notification mechanism rather than as the durable
-work queue. PostgreSQL holds the durable processing state and is the source from which pending
-work is recovered.
-
-### HTTP wake-up contract
-
-The HTTP wake-up notification does **not** include `batchId`. It is a generic signal that new
-work may be available. The receiving service responds by querying PostgreSQL for unprocessed
-batches.
-
-The Pricing Engine receives `POST /api/v1/wake` on port 8082 by default, matching the
-Account Processor's configured notification URL. It returns HTTP 202 with no response body after
-accepting the wake-up, without waiting for pricing or recommendation persistence to finish.
-The provider-owned contract is `pricing-engine/openapi.yaml`.
-
-ADR 0005: **Use HTTP wake-up notifications with PostgreSQL-backed pending-work recovery**.
-
-### Wake-up URL deployment configuration
-
-For AWS, Terraform builds each server-to-server wake-up URL from the destination's private
-Cloud Map name, port, and endpoint path. It passes the URL to the producing service's ECS task:
-
-- Account Processor: `PRICING_ENGINE_WAKE_UP_URL`.
-- Pricing Engine: `TRANSACTION_PROCESSOR_WAKE_UP_URL`.
-
-Spring reads these variables through the placeholders in `application.properties`. The URLs
-are supplied when containers start, so images need no environment-specific URL configuration
-at build time and deployments need no manual URL entry.
-
-The Dashboard resolves relative API paths against its HTTPS origin. Its ECS task supplies the
-secure WebSocket URL for Transaction Processor batches on the same hostname.
-
-## 11. Transactional outbox
+## 9. Transactional outbox
 
 Persisted work-available notifications use an **outbox stored in the
 producer-owned PostgreSQL database**.
@@ -352,8 +291,8 @@ producer-owned PostgreSQL database**.
 The outbox is not an append-only event history. There is exactly **one outbox
 row per batch**, and `batchId` is the primary key of that row.
 
-The Batch Outbox schema and delivery lifecycle are specified in the
-[Mock Account Processor design](mock-account-processor-design.md).
+See the [Account Store schema](DB%20Schemas/account-store-schema.md#batch_outbox) for the Batch Outbox
+and [Mock Account Processor](simulator-architecture.md#mock-account-processor) for its delivery lifecycle.
 
 The Recommendation Outbox follows the Account Store convention: one row per batch with
 `batch_id` and `processed`, initially `false`. It stores no notification-delivery state.
@@ -371,7 +310,7 @@ This atomic transaction is local to the Recommendation Store. The architecture
 does **not** require the Account Store and Recommendation Store to remain in the
 same physical database.
 
-## 12. Outbox wake-up ownership and recovery
+## 10. Outbox wake-up ownership and recovery
 
 The same service that persists a batch/result owns the outbox row for that
 batch and is responsible for sending its wake-up notification.
@@ -386,154 +325,28 @@ Normal operation:
 -   acknowledgement or retry exhaustion leaves the durable output and outbox unchanged.
 
 Account Processor wake-up retries and startup recovery are specified in the
-[Mock Account Processor design](mock-account-processor-design.md).
+[Simulator Architecture](simulator-architecture.md#mock-account-processor).
 
-For the Pricing Engine's Recommendation Outbox, recovery behavior:
+The Engine's [startup and worker scheduling](#startup-and-worker-scheduling) describes when it
+sends recovery wake-ups for pending recommendations. A startup wake-up can repeat an earlier
+notification for the same durable work. The receiving service queries PostgreSQL for pending batches.
 
--   before draining account batches on startup, it checks for Recommendation Outbox
-    rows with `processed=false` and starts a generic wake-up when any exist;
--   the same bounded HTTP retries apply to startup wake-ups;
--   as a consumer it processes any ready batches;
--   continuous database polling solely for crash recovery is not part of the
-    current design.
+## 11. Duplicate delivery / idempotency
 
-The Pricing Engine may successfully send a wake-up and restart while its recommendations
-are still unprocessed. Startup can therefore send another wake-up for the same durable work.
-This is expected and harmless because the notification contains no
-business payload; it only tells the consumer to query PostgreSQL for pending
-work.
+The Engine uses `batchId` to recognize a committed result and prevent duplicate recommendations.
+See [Result persistence and notification](#result-persistence-and-notification) for transaction
+ordering and recovery after a lost commit acknowledgement.
 
-## 13. Duplicate delivery / idempotency
+The external Transaction Processor owns idempotency for financial postings.
 
-Duplicate HTTP wake-up notifications are possible and must be tolerated.
+## 12. Documentation
 
-Pricing-batch idempotency is based on the **one-outbox-row-per-batch invariant**:
+- Mock services, Simulator contracts, and result delivery are covered in [Simulator Architecture](simulator-architecture.md).
+- Database constraints and table ownership are detailed in the [store schemas](DB%20Schemas/). Validation ownership and outcomes are in the [validation matrix](Validations.md).
+- AWS traffic routing, HTTPS, and invitation setup are covered in [AWS HTTPS setup](aws-https-setup.md).
+- The [architecture decision records](ADR/) explain the choices and trade-offs behind the system.
 
--   `batchId` is the primary key of the outbox;
--   recommendation persistence and insertion of that outbox row happen in the
-    same Recommendation Store transaction;
--   a second attempt to complete the same Pricing Batch cannot insert another
-    outbox row with that `batchId`;
--   therefore a retry or concurrent Pricing Engine instance cannot commit a
-    second set of recommendations for the same batch. The conflicting
-    transaction is rejected/rolled back and the already-existing outbox row
-    proves that the recommendation result for that `batchId` was previously
-    committed.
+## 13. To Be Implemented
 
-This keeps the design scalable if the Account Store and Recommendation Store
-are later separated into different databases.
-
-In that future topology, updating the source Account Batch status and writing
-the Recommendation Batch cannot be one local transaction. A failure can
-therefore leave the Account Store temporarily showing a batch as ready even
-though its recommendations were already committed.
-
-If the Pricing Engine encounters that batch again, the existing outbox row with
-the same `batchId` identifies it as already completed. The Pricing Engine must
-not generate another committed recommendation result; it can instead repair the
-source-batch status.
-
-Before evaluating an unprocessed Account Batch, the engine checks for its Recommendation
-Outbox row, regardless of that row's `processed` value. Existing output is preserved and the
-Account Outbox's `processed` flag is set to `true` in its own local transaction.
-
-If a recommendation commit acknowledgement is lost, storage retries the retained result.
-A PostgreSQL unique violation on the recommendation batch or outbox primary key identifies
-already-committed output. The engine then completes the Account Outbox update without checking
-the outbox again during storage or changing the Recommendation Outbox's processing state.
-Other database constraint errors still fail. Notification starts after successful storage or
-recognition of the committed result, independently of the Account Outbox update.
-
-A restart loses calculations that never committed. Startup evaluates those batches again from
-durable account input; it adds no durable calculation cache. Committed output is recognized
-before evaluation, so changed pricing data cannot replace it during recovery.
-
-The same uniqueness rule also protects against two Pricing Engine instances
-attempting to complete the same batch concurrently: only one transaction can
-successfully insert the outbox row for that `batchId`.
-
-The **Transaction Processor is outside the pricing-system boundary**. The
-pricing system prices fees and produces transaction recommendations; it does
-not post financial transactions to accounts. Transaction-posting idempotency is
-therefore the responsibility of the external Transaction Processor, not this
-system. The simulator uses a Mock Transaction Processor only to exercise that
-external boundary and return/display recommendation results.
-
-## 14. Documentation
-
-Architecture documentation should have two levels.
-
-### Main design documentation
-
-Answers: **How does the system work?**
-
-Include architecture diagram, component responsibilities, data flows,
-storage ownership, sync/async communication, and major processing flows.
-
-### ADRs
-
-Answer: **Why did we choose X rather than reasonable alternative Y?**
-
-Each ADR should be a separate small Markdown file:
-
-``` text
-docs/
-  architecture/
-    architecture.md
-    adr/
-      001-pricing-plan-lifecycle.md
-      002-...
-```
-
-Typical ADR:
-
-``` text
-# Title
-
-## Status
-## Context
-## Options Considered
-## Decision
-## Rationale
-## Consequences
-```
-
-Good ADR candidates:
-
--   Pricing Plan lifecycle, mutability, and effects on referenced
-    pricing data
--   PostgreSQL recommendation persistence strategy
--   HTTP wake-up notifications with PostgreSQL-backed pending-work recovery
--   Transactional outbox and application-owned publishing/restart recovery
--   Pricing-batch idempotency and duplicate-safe recommendation persistence
-
-Do not create ADRs merely to increase the count. Rough target: **5
-strong ADRs**, perhaps 6--8 if genuinely important decisions emerge.
-
-## 15. Immediate next steps
-
-1.  Finish current dashboard lifecycle/integrity work.
-2.  **Freeze dashboard scope.**
-3.  Create lightweight overall system architecture.
-4.  Finalize recommendation-store schema and ownership/data flow in PostgreSQL.
-5.  Design Pricing Engine contract-first.
-6.  Implement Pricing Engine.  <-- **we are here. Prototype engine implemented. Time to deploy slice**
-7.  Implement batch/account processing.
-8.  Implement persisted recommendations + downstream processing.
-9.  Finalize the HTTP endpoint/request-response shape and design the remaining
-    batch-processing idempotency details. The notification transport, absence of `batchId` in
-    the wake-up signal, outbox reliability, publisher ownership, and startup recovery behavior
-    are already decided.
-10. Deploy.
-11. Add structured logging, metrics, health checks and monitoring.
-12. Finish architecture documentation/ADRs.
-
-## Guiding principle
-
-> **Do not add complexity merely to make the architecture look
-> sophisticated. Every additional component---including Kafka, Lambda, CDC,
-> or an outbox---needs a concrete responsibility and a
-> defensible tradeoff.**
-
-The next phase is intended to demonstrate **system-design judgment**,
-not the ability to accumulate infrastructure services.
+- Add custom service metrics.
+- Add monitoring alerts for service health and failures.

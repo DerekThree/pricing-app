@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1094"
+     viewBox="0 0 1440 1094" role="img" aria-labelledby="title desc">
+  <title id="title">Invitation and access flow</title>
+  <desc id="desc">The owner retrieves the invitation key from AWS Secrets Manager and asks Backend
+  to create an invitation. Backend stores the token hash and expiry in the Pricing Store.
+  PowerShell prints the link for the owner to share. The invited user opens it and selects
+  Enter App. Backend checks the token and returns a cookie.
+  Backend and Mock Server independently check that cookie against the same invitation table when
+  the browser makes protected requests.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7"
+            markerHeight="7" orient="auto">
+      <path d="M0 0L10 5L0 10Z" fill="#586b86"/>
+    </marker>
+    <style>
+      text { font-family: 'Segoe UI', Arial, sans-serif; fill: #172639; }
+      .title { font-size: 34px; font-weight: 700; }
+      .heading { font-size: 17px; font-weight: 700; }
+      .participant { font-size: 16px; font-weight: 700; text-anchor: middle; }
+      .body, .message { font-size: 16px; fill: #354960; }
+      .small { font-size: 14px; fill: #354960; }
+      .code { font-family: Consolas, monospace; font-size: 14px; fill: #2b4160; }
+      .subtitle .code { font-size: 15px; }
+      .label { text-anchor: middle; paint-order: stroke; stroke: #fff; stroke-width: 6px;
+               stroke-linejoin: round; }
+      .canvas { fill: #f4f7fb; }
+      .panel { fill: #fff; stroke: #c5d0df; }
+      .section { fill: #eef3fa; }
+      .client { fill: #eff5ff; stroke: #bfd0ed; }
+      .service { fill: #fff6ea; stroke: #e6c5a0; }
+      .credential { fill: #f5efff; stroke: #d8c8ee; }
+      .store { fill: #edf8f6; stroke: #a7cbc4; }
+      .lifeline { fill: none; stroke: #c5d0df; stroke-dasharray: 4 5; }
+      .arrow { fill: none; stroke: #586b86; stroke-width: 1.6; marker-end: url(#arrow); }
+      .reply { stroke-dasharray: 5 4; }
+    </style>
+  </defs>
+
+  <rect width="1440" height="1094" class="canvas"/>
+  <text x="40" y="55" class="title">Invitation and access flow</text>
+  <text x="41" y="84" class="body subtitle"><tspan class="code">AWS deployment</tspan> · Dashboard and APIs share the same HTTPS origin</text>
+  <rect x="36" y="108" width="1368" height="958" rx="16" class="panel"/>
+
+  <g aria-label="Participants">
+    <path d="M143 174v879 M340 174v879 M540 174v879 M850 174v879 M1063 174v879 M1280 174v879"
+          class="lifeline"/>
+    <rect x="54" y="130" width="178" height="44" rx="9" class="client"/>
+    <text x="143" y="158" class="participant">Owner (PowerShell)</text>
+    <rect x="250" y="130" width="180" height="44" rx="9" class="credential"/>
+    <text x="340" y="158" class="participant">AWS Secrets Manager</text>
+    <rect x="454" y="130" width="172" height="44" rx="9" class="client"/>
+    <text x="540" y="158" class="participant">Browser / Dashboard</text>
+    <rect x="761" y="130" width="178" height="44" rx="9" class="service"/>
+    <text x="850" y="158" class="participant">Backend</text>
+    <rect x="974" y="130" width="178" height="44" rx="9" class="service"/>
+    <text x="1063" y="158" class="participant">Mock Server</text>
+    <rect x="1191" y="130" width="178" height="44" rx="9" class="store"/>
+    <text x="1280" y="158" class="participant">Pricing Store</text>
+  </g>
+
+  <g aria-label="Create and share the link">
+    <rect x="54" y="193" width="1332" height="32" rx="6" class="section"/>
+    <text x="68" y="215" class="heading">Create and share the link</text>
+
+    <text x="241" y="269" class="message label">Read invitation key</text>
+    <path d="M143 280H340" class="arrow"/>
+    <text x="241" y="309" class="code label">INVITATION_KEY</text>
+    <path d="M340 320H143" class="arrow reply"/>
+
+    <text x="496" y="349" class="code label">POST /api/v1/invitations/create</text>
+    <text x="496" y="366" class="small label">Bearer key and invitation reference</text>
+    <path d="M143 377H850" class="arrow"/>
+    <text x="1065" y="406" class="message label">Store SHA-256 token hash and expiry</text>
+    <path d="M850 417H1280" class="arrow"/>
+    <text x="496" y="446" class="message label">201 Created · invitation URL</text>
+    <path d="M850 457H143" class="arrow reply"/>
+  </g>
+
+  <g aria-label="Open the link and enter the app">
+    <rect x="54" y="487" width="1332" height="32" rx="6" class="section"/>
+    <text x="68" y="509" class="heading">Open the link and enter the app</text>
+
+    <text x="341.5" y="563" class="message label">Guest opens the shared link</text>
+    <path d="M143 574H540" class="arrow"/>
+    <text x="695" y="603" class="code label">POST /api/v1/invitations/enter</text>
+    <text x="695" y="620" class="small label">Enter App sends the link token in the request body</text>
+    <path d="M540 631H850" class="arrow"/>
+    <text x="1065" y="660" class="message label">Check token hash and expiry</text>
+    <path d="M850 671H1280" class="arrow"/>
+    <text x="695" y="700" class="code label">204 · Set-Cookie: invitation</text>
+    <path d="M850 711H540" class="arrow reply"/>
+  </g>
+
+  <g aria-label="Access protected endpoints">
+    <rect x="54" y="741" width="1332" height="32" rx="6" class="section"/>
+    <text x="68" y="763" class="heading">Access protected endpoints</text>
+
+    <text x="695" y="817" class="message label">Backend request with invitation cookie</text>
+    <path d="M540 828H850" class="arrow"/>
+    <text x="1065" y="857" class="message label">Check token hash and expiry</text>
+    <path d="M850 868H1280" class="arrow"/>
+    <text x="695" y="897" class="message label">Allow request or return 401</text>
+    <path d="M850 908H540" class="arrow reply"/>
+
+    <text x="801" y="945" class="message label">Mock Server request with invitation cookie</text>
+    <path d="M540 956H1063" class="arrow"/>
+    <text x="1171" y="985" class="message label">Check token hash and expiry</text>
+    <path d="M1063 996H1280" class="arrow"/>
+    <text x="801" y="1025" class="message label">Allow request or return 401</text>
+    <path d="M1063 1036H540" class="arrow reply"/>
+
+  </g>
+</svg>

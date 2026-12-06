@@ -2,19 +2,20 @@
 
 This document describes the final database schema produced by the Flyway migrations in:
 
-- `src/main/resources/db/migration` (portable migrations V1-V24)
-- `src/main/resources/db/postgresql` (PostgreSQL-only V17)
+- [`db/migration`](../../pricing-engine/src/main/resources/db/migration/) in the Engine (portable migrations V1–V26)
+- [`db/postgresql`](../../pricing-engine/src/main/resources/db/postgresql/) in the Engine (PostgreSQL-only V17 and repeatable grants)
 
-The main application loads both locations. Standard tests load only `db/migration`; PostgreSQL migration tests explicitly load both. Consequently, the overlap exclusion constraint described below exists only when the PostgreSQL location is enabled.
+The Engine loads both locations for PostgreSQL. H2 tests use the portable migrations. PostgreSQL enforces the overlap exclusion constraint and applies the runtime grants.
 
 ## Schema overview
 
-The schema has four main areas:
+The schema contains:
 
-- branch, product, and region reference data;
-- region assignment rules for branches, states, and ZIP codes;
-- fee and account-attribute definitions with product-type applicability;
-- effective-dated pricing plans, their fees, and eligibility reasons.
+- Branch, product, and region reference data
+- Region assignment rules for branches, states, and ZIP codes
+- Fee and account-attribute definitions with product-type applicability
+- Effective-dated pricing plans, their fees, and eligibility reasons
+- Invitation access records
 
 ```mermaid
 erDiagram
@@ -240,6 +241,13 @@ The product and region foreign keys have no explicit delete action.
 - The composite foreign key to `pricing_plan_fees` uses `ON DELETE CASCADE`.
 - Removing a plan fee removes its reason links. An eligibility reason used by a plan fee cannot be deleted.
 
+## Invitation access
+
+The `invitations` table stores the invitation UUID, reference, unique token hash, expiry,
+`revoked` flag, and nullable `last_accessed_at` timestamp. The Backend can read, insert, and delete
+invitations and update `last_accessed_at`. The Mock Server's invitation login can read the table.
+[Invitation migration](../../pricing-engine/src/main/resources/db/migration/V26__create_invitations.sql)
+
 ## Constraint and index summary
 
 Flyway defines the following database-enforced invariants:
@@ -270,5 +278,7 @@ Primary keys, unique constraints, and the PostgreSQL exclusion constraint create
 | V20-V22 | Backfilled empty product-type memberships and added account-attribute applicability. |
 | V23 | Added identity keys to eligibility conditions, allowing duplicate reason/attribute/operator combinations. |
 | V24 | Removed membership ordering and made owner/product-type pairs the primary keys. |
+| V25 | Seeded pricing data required by the Simulator. |
+| V26 | Created the `invitations` table. |
 
 This document describes the resulting schema, not application-layer validation or JPA behavior. Where a foreign key has no `ON DELETE` clause, the migrations leave deletion behavior to the database default.

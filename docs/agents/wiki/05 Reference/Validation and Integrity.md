@@ -55,7 +55,7 @@ Check these pairs whenever either side changes:
 - OpenAPI validation annotations and dashboard input constraints;
 - JPA column/relationship mappings and Flyway migrations;
 - database constraint names and `GlobalExceptionHandler` mappings;
-- Pricing Plan active-period filtering in `PricingRepository` and inclusive selection in `PrototypeRuleEngine`;
+- Pricing Plan active-period filtering in `PricingRepository` and inclusive selection in `RuleEngine`;
 - Account Attribute type options, condition normalization, JSON scalar deserialization, and runtime engine type checks;
 - engine Fee Request status values, `RecommendationMapper`, Recommendation Store migrations, and downstream consumers.
 
@@ -66,4 +66,4 @@ Check these pairs whenever either side changes:
 - [PricingPlanValidator.java](../../../../pricing-backend/src/main/java/com/pricing/backend/pricingplan/PricingPlanValidator.java)
 - [EligibilityReasonValidator.java](../../../../pricing-backend/src/main/java/com/pricing/backend/eligibilityreason/EligibilityReasonValidator.java)
 - [AccountValidator.java](../../../../pricing-mock-server/src/main/java/com/pricing/mockServer/accountProcessor/AccountValidator.java)
-- [PostgreSQL active-period migration](../../../../pricing-backend/src/main/resources/db/postgresql/V17__prevent_overlapping_pricing_plan_active_periods.sql)
+- [PostgreSQL active-period migration](../../../../pricing-engine/src/main/resources/db/postgresql/V17__prevent_overlapping_pricing_plan_active_periods.sql)

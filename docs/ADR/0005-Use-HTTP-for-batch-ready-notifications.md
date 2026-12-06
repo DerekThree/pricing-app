@@ -99,10 +99,10 @@ HTTP is sufficient because the notification is intentionally weak: it means only
 
 - PostgreSQL must represent enough processing state for consumers to identify unprocessed batches safely.
 - The Pricing Engine and Transaction Processor must check for unprocessed work on startup or restart.
-- The Pricing Engine receives a payload-free `POST /api/v1/wake` and returns an empty
-  HTTP 202 acknowledgement. This accepts the wake-up without confirming completed pricing.
-  Its provider-owned contract is `pricing-engine/openapi.yaml`; the Transaction Processor's
-  request-response details remain to be defined.
+- The Pricing Engine accepts a bodyless `POST /api/v1/wake`, and the Mock Transaction Processor
+  accepts a bodyless `POST /api/v1/txn/wake`. Both return an empty HTTP `202` to acknowledge the
+  wake-up. Batch processing proceeds asynchronously. [Engine contract](../../pricing-engine/openapi.yaml) ·
+  [Mock Server contract](../../pricing-mock-server/openapi.yaml)
 - Duplicate notofications are acceptable and should not create duplicate business results.
 - Batch-processing idempotency is resolved by maintaining batch status in DB outbox.
 - Kafka, Amazon SQS, RabbitMQ, and EventBridge are not part of the current notification architecture.

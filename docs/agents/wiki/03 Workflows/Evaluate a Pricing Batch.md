@@ -1,6 +1,6 @@
 ---
 status: current
-verified: 2026-08-29
+verified: 2026-12-06
 tags:
   - workflow
   - pricing-engine
@@ -8,37 +8,50 @@ tags:
 
 # Evaluate a Pricing Batch
 
-The standalone Pricing Engine discovers pending account records on startup and HTTP wake-ups.
-`PricingController` accepts payload-free `POST /api/v1/wake` requests with an empty
-HTTP 202 response. This acknowledges the wake-up without confirming completed pricing.
-The Backend owns pricing data CRUD and no longer exposes a synchronous batch endpoint.
+## Startup and worker scheduling
+
+`EngineService` checks for pending Recommendation Outbox rows at startup and starts a downstream
+wake-up if any exist. It then starts Account Store workers up to `ENGINE_MAX_WORKERS` (default `3`
+per instance). `EngineController` handles bodyless `POST /api/v1/wake` with an empty HTTP `202`.
+A wake-up starts at most one worker if a slot is available. Wake-ups at capacity are ignored.
+
+Each worker loops over batches and occupies one slot through evaluation, retries, and recovery.
+`AccountRepository.claimNextBatchId` claims one row with `processed = false AND error IS NULL`
+using `FOR UPDATE SKIP LOCKED`. This lets workers across Engine instances claim different batches.
+Each worker holds its Account Store claim transaction while it is valid. After finishing a batch,
+it attempts another claim. An empty claim commits before the worker releases its slot. Worker
+admission and empty-claim slot release use the same lock. Batches can complete in any order.
 
 ```mermaid
 sequenceDiagram
-    participant S as PricingService
+    participant S as EngineService
+    participant W as Worker
     participant A as Account Store
-    participant E as Pricing Engine
     participant C as Pricing Store
     participant R as Recommendation Store
-    loop discover and drain until no unprocessed batches remain
-        S->>A: discover unprocessed account batch identifiers
-        loop one discovered account batch at a time
-            S->>A: read accounts, attributes, Fee Requests
-            S->>E: RuleEngineAccountBatch with per-account Pricing Dates
-            E->>C: load immutable pricing data using REPEATABLE_READ
-            E-->>S: RuleEngineReocmmendationBatch
-            S->>R: commit recommendation records and outbox atomically
-            S->>A: commit processed flag
+    S->>W: start worker within instance cap
+    Note over S,W: Admitted workers run this loop concurrently
+    loop While a batch can be claimed
+        W->>A: claim one eligible row with SKIP LOCKED
+        W->>R: check for committed recommendations
+        opt Batch needs evaluation
+            W->>A: load accounts, attributes, and Fee Requests under claim
+            W->>C: load immutable pricing snapshot
+            W->>W: evaluate the batch in Java
+            W->>R: commit recommendations and outbox together
         end
+        W->>A: commit processed flag and release claim
     end
+    W-->>S: release slot after empty claim commits
 ```
 
 ## 1. Read accepted account records
 
 The Mock Account Processor validates and atomically accepts submissions into the Account Store.
-`AccountRepository` loads the account records, their individual Pricing Dates, scalar Account
-Attributes, and Fee Requests in a read-only JPA transaction. `AccountMapper` produces the existing
-engine-owned input before that transaction closes. There is no batch-level Pricing Date.
+For a claimed batch that needs evaluation, `AccountRepository` loads accounts, per-account Pricing
+Dates, scalar Account Attributes, and Fee Requests in the worker's existing claim transaction.
+`AccountMapper` produces the engine-owned input.
+
 ## 2. Load one pricing data snapshot
 
 The Pricing Engine collects distinct Pricing Dates and asks `PricingRepository` for one pricing data snapshot. The JPA adapter loads all Branches and Regions but only Pricing Plans active on at least one submitted Pricing Date, plus their complete Fee and Eligibility Reason graph.
@@ -58,8 +71,8 @@ pauses the affected worker with unfinished input unprocessed and no durable fail
 default it checks the unavailable store's connectivity every five seconds, without scanning
 outboxes. The worker retains its calculated result, slot, and Account claim transaction while
 that transaction remains usable. Once access returns, it stores the retained result unchanged,
-finishes source completion, and releases its slot. Other workers continue within the instance cap
-while the Account Store supports discovery and claiming. Wake-ups at capacity are ignored.
+finishes source completion, and attempts another claim. Other workers continue within the instance
+cap while the Account Store supports discovery and claiming.
 After recommendations commit, retain only the pending Account completion and worker slot. Retry
 the completion update in an Account Store transaction, using a new transaction if the original
 claim was lost. This requires no reclaim, recalculation, or resubmission of recommendations.
@@ -67,15 +80,13 @@ Connectivity checks stop after recovery. Healthy idle processing does not poll.
 
 Unexpected non-temporary evaluation exceptions are logged and stored as JSON with `type`,
 nullable `message`, and `stackTrace` in Account Outbox `error`. The worker commits its held
-Account claim transaction with `processed = false`, then releases its claim and slot and triggers
-discovery. Other workers continue. The error excludes the batch across restarts; manually clearing
-it to SQL `NULL` restores eligibility on startup, wake-up, or completion-triggered discovery.
+Account claim transaction with `processed = false`, then attempts another claim. The error excludes
+the batch across restarts. Manually clearing it to SQL `NULL` restores eligibility on the next scan.
 If the Account Store prevents saving an error, retain the exception and worker slot through bounded
 retries and connectivity recovery. Save through the original claim while valid; after transaction
 loss, reclaim only the same eligible batch. Discard the error if the batch is owned elsewhere or
-no longer eligible. If recommendations already committed, recover source completion instead,
-without recalculating or resubmitting recommendations. Every terminal outcome releases capacity
-and triggers discovery; independent workers continue within the cap.
+no longer eligible. If recommendations already committed, recover source completion. The worker
+continues discovering batches after handling the error.
 
 ## 3. Resolve each account
 
@@ -165,17 +176,13 @@ After that transaction commits, `AccountRepository.markProcessed` updates the Ac
 its own transaction. No transaction spans the stores. An output write failure rolls back the
 entire output; a source-completion failure leaves the committed recommendations intact.
 
-Startup and wake-ups share one serial run. Each discovered set is followed by another scan;
-wake-ups received during processing are discarded. The final scan and transition to idle share
-the wake-up lock, so newly committed work cannot be stranded by an overlapping wake-up.
-The healthy idle engine does not poll the outbox, and batches have no global FIFO requirement.
 Before loading or evaluating an unprocessed batch, the engine checks for its Recommendation Outbox
 row, including rows already marked processed. If it exists, the engine preserves the recommendations
 and Recommendation Outbox state and sets the Account Outbox processed flag in its own transaction.
 
 If a commit acknowledgement is lost, the engine retries storage of the retained result. A unique
-violation on the recommendation batch or outbox primary key identifies committed output and
-allows the Account Outbox update to finish, without another outbox lookup during storage.
+violation on `recommendation_outbox_pkey` identifies committed output and allows the Account Outbox
+update to finish, without another outbox lookup during storage.
 Other integrity failures still propagate. No pricing data is reloaded for retained results.
 A restart reevaluates durable account input when its output never committed; no separate durable
 calculation cache is stored.

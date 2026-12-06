@@ -16,6 +16,9 @@ been removed. The engine reads the Account
 Store, commits relational recommendations and their outbox in the Recommendation Store, then marks
 source completion separately. Shared privileged credentials initialize databases, logins, migrations,
 and grants before HTTP readiness at `/openapi.yaml`; runtime connections use restricted logins.
+Engine, Backend, and Mock Server cannot run without the database.
+When they are running and healthy at AWS startup, RDS is running.
+
 Startup recovery and pending account processing run on a virtual thread, so pending work and
 unavailable downstream services do not delay readiness.
 
@@ -32,9 +35,14 @@ flowchart TB
     end
 
     subgraph Pricing Engine process
-        Pricing[PricingService]
-        Engine[PrototypeRuleEngine]
+        Pricing[EngineService]
+        Engine[RuleEngine]
         Adapter[PricingRepository]
+    end
+
+    subgraph Mock Server process
+        AccountProcessor[Mock Account Processor]
+        TransactionProcessor[Mock Transaction Processor]
     end
 
     DB[(Pricing Store)]
@@ -43,12 +51,18 @@ flowchart TB
 
     UI -->|CRUD and options HTTP calls| Controllers
     Simulator -->|date and options HTTP calls| Controllers
+    Simulator -->|batch submission| AccountProcessor
+    AccountProcessor --> Accounts
+    AccountProcessor -->|HTTP wake-up| Pricing
     Controllers --> Services
     Services --> DB
     Accounts --> Pricing
     Pricing --> Engine
     Pricing --> Recommendations
     Pricing -->|completion after output commit| Accounts
+    Pricing -->|HTTP wake-up| TransactionProcessor
+    Recommendations --> TransactionProcessor
+    TransactionProcessor -->|WebSocket results| Simulator
     Engine --> Adapter
     Adapter --> DB
 ```
@@ -106,18 +120,18 @@ For one Pricing Engine invocation, [PricingRepository.java](../../../../pricing-
 
 The phased reads run in a read-only `REPEATABLE_READ` transaction. Evaluation begins after the snapshot is mapped into engine-owned immutable records. This boundary implements [ADR 0004](../../../ADR/0004-choose-pricing-engine-evaluation-location.md).
 
-## What is outside the current runtime
+## Transaction processing boundary
 
-The Transaction Processor remains future work. The engine's interrupted-completion recovery
-preserves committed recommendations and repairs the Account Outbox processed flag. Startup
-reevaluates batches whose output never committed. See [[05 Reference/Current and Planned System]].
+The Mock Transaction Processor forwards persisted recommendations to the Dashboard over WebSocket.
+Financial transaction posting belongs to the external Transaction Processor. See
+[Simulator Architecture](../../../simulator-architecture.md#result-delivery) for the mock's delivery behavior.
 
 ## Primary implementation entry points
 
 - Backend boot: [BackendApplication.java](../../../../pricing-backend/src/main/java/com/pricing/backend/BackendApplication.java)
 - Contract: [openapi.yaml](../../../../pricing-backend/openapi.yaml)
-- Pricing orchestration: [PricingService.java](../../../../pricing-engine/src/main/java/com/pricing/engine/PricingService.java)
-- Pricing Engine: [PrototypeRuleEngine.java](../../../../pricing-engine/src/main/java/com/pricing/engine/PrototypeRuleEngine.java)
+- Pricing orchestration: [EngineService.java](../../../../pricing-engine/src/main/java/com/pricing/engine/EngineService.java)
+- Pricing rules: [RuleEngine.java](../../../../pricing-engine/src/main/java/com/pricing/engine/ruleEngine/RuleEngine.java)
 - Dashboard routes: [routes.ts](../../../../pricing-dashboard/app/routes.ts)
 - Simulator screen: [simulator/index.tsx](../../../../pricing-dashboard/app/routes/simulator/index.tsx)
 

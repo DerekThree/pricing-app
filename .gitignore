@@ -1,9 +1,12 @@
+# passwords
 deploy/local/.env
 
+# agent tickets
 docs/agents/issue-tracker.md
 docs/agents/triage-labels.md
 .scratch/
 
+#server repos
 pricing-backend/
 pricing-dashboard/
 pricing-mock-server/
@@ -14,4 +17,5 @@ pricing-engine/
 **/*.tfstate
 **/*.tfstate.*
 
+# IDE
 .vscode/

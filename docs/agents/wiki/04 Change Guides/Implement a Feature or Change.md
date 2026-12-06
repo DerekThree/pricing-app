@@ -24,8 +24,8 @@ Use this note to find the implementation seam and the evidence that defines corr
 | Change a pricing data field | OpenAPI model; entity/migration; mapper; service | generated model; list/form | contract alignment, API tests, validation matrix |
 | Change Pricing Plan lifecycle | `PricingPlanValidator`, options, database periods | `pricingPlans/crud.tsx` disabled/date behavior | ADR 0001 and `PricingPlanApiTests` |
 | Change Product Applicability | Fee/Account Attribute entities and validators; Eligibility Reason derivation | related forms and option filtering | ADR 0003 plus API and Playwright tests |
-| Change Region resolution | `PrototypeRuleEngine`; Region persistence constraints | Region form/options | engine tests and Region API tests |
-| Change Pricing Decision logic | engine-owned records, `PrototypeRuleEngine`, recommendation mapper | persisted recommendations | evaluator and mapper tests; PostgreSQL only for storage behavior |
+| Change Region resolution | `RuleEngine` and Region persistence constraints | Region form/options | engine tests and Region API tests |
+| Change Pricing Decision logic | Engine-owned records, `RuleEngine`, recommendation mapper | persisted recommendations | evaluator and mapper tests, with PostgreSQL for storage behavior |
 | Change account submission | Mock Account Processor `openapi.yaml`, validator, mapper, controller | regenerated processor client; simulator composition | processor contract/API tests |
 | Change a database constraint | Flyway migration; entity mapping; exception handler | error display only if behavior changes | H2 API tests and PostgreSQL Testcontainers tests |
 

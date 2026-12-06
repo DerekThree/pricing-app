@@ -149,6 +149,9 @@ With the state bucket in place, startup uses one Terraform apply.
    PowerShell dispatches CI and waits for the CD run it triggers. CD treats a successful
    manual CI run on `main` as Start and raises a stopped service's desired count to one.
 
+Engine, Backend, and Mock Server cannot run without the database.
+When they are running and healthy at AWS startup, RDS is running.
+
 A push to `main` publishes the image and redeploys a running service. A stopped service stays
 at zero until explicit Start.
 

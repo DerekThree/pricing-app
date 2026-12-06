@@ -85,5 +85,5 @@ Related implementation:
 
 - [JacksonConfig.java](../../../../pricing-backend/src/main/java/com/pricing/backend/config/JacksonConfig.java)
 - [AccountMapper.java](../../../../pricing-engine/src/main/java/com/pricing/engine/accountStore/AccountMapper.java)
-- [PricingPersistencePostgresTests.java](../../../../pricing-engine/src/test/java/com/pricing/engine/PricingPersistencePostgresTests.java)
+- [Phase4PersistencePostgresTests.java](../../../../pricing-engine/src/test/java/com/pricing/engine/engineService/Phase4PersistencePostgresTests.java)
 

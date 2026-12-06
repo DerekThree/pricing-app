@@ -1,4 +1,4 @@
-. (Join-Path $PSScriptRoot 'setup.ps1')
+. (Join-Path $PSScriptRoot '../setup.ps1')
 
 Describe 'Invitation commands' {
     $awsRequests = [System.Collections.Generic.List[object]]::new()

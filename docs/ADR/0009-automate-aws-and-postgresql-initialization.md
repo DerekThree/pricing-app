@@ -1,15 +1,56 @@
 # Automate AWS and PostgreSQL initialization
 
+## Status
+
+Implemented. The revised AWS Start and Stop flow, including fresh AWS provisioning and GitHub
+Actions dispatch, awaits user testing.
+
+## Context
+
 The deployment must reproduce the complete application from a fresh Windows computer and an empty
 application stack. Prerequisites include the required tools, authorized AWS access, and the
 registered domain and delegated hosted zone described in the [AWS HTTPS setup](../aws-https-setup.md).
 The deployment provisions application resources, database structures, credentials, and privileges.
 
-Retain the existing Terraform backend bootstrap. Terraform owns AWS infrastructure and credentials, using RDS-managed master credentials for `pricinguser` and ephemeral values with write-only arguments for other PostgreSQL passwords. Passwords must not enter Terraform state.
+Preservation of existing database data and credentials was optional. The scope included provisioning
+the Transaction Processor's database role. Delivery retries and processor implementation were
+outside the scope of this decision.
 
-The Pricing Engine owns initialization of `pricingdb`, `accountdb`, and `recommendationdb`: ensuring databases and login roles exist, running all three stores' Flyway migrations, and assigning permissions. Move Backend and Mock Server migrations into the Engine and disable their Flyway execution. Initialization uses one shared privileged `pricinguser` login for database/login creation, Flyway migrations, and grants across all three databases; normal operations use restricted accounts without migration privileges. Remove the separate database-init ECS task. Other application services start only after initialization succeeds.
+## Options Considered
 
-This ownership follows the Engine's existing connections to all three stores; the Backend connects only to the Pricing Store. Runtime grants are:
+| Option | Implication |
+|---|---|
+| Keep the separate database-init ECS task and service-owned migrations | Keeps database bootstrap separate from application startup and requires coordinating the ECS task with Backend and Mock Server Flyway runs. |
+| Initialize all three stores in the Pricing Engine | Puts database creation, migrations, and grants in one startup path shared by AWS and local containers. Other services start after Engine initialization succeeds. |
+
+## Decision
+
+Retain the Terraform backend bootstrap and use Terraform to provision AWS infrastructure and
+credentials. RDS manages the `pricinguser` master credentials. Terraform provisions the other
+PostgreSQL passwords as ephemeral values through write-only arguments, keeping the passwords out
+of Terraform state.
+
+The Pricing Engine initializes `pricingdb`, `accountdb`, and `recommendationdb` before becoming
+ready on every startup. RDS or local PostgreSQL creates `pricingdb`. The Engine uses the Pricing
+Store URL with the privileged `pricinguser` login to create the other two databases, ensure the
+login roles exist, run all three stores' Flyway migrations, and apply grants. The Engine takes over
+the Backend and Mock Server migrations and replaces the database-init ECS task. All services use
+restricted accounts for normal operations. AWS starts the other application services after the
+Engine becomes healthy.
+
+## Rationale
+
+The Engine already connects to all three stores, while the Backend connects only to the Pricing
+Store. Engine-owned initialization uses the same path in AWS and local containers and gives AWS
+Start one readiness signal before deploying the other services. Keeping schema ownership and
+migration privileges with the initialization login limits the privileges of runtime accounts.
+
+## Consequences
+
+Engine readiness signals successful database initialization, independently of pending work and
+downstream service availability. Startup is automated through Terraform and PowerShell.
+
+### Runtime grants
 
 | Runtime user | Database | Permissions |
 |---|---|---|
@@ -21,14 +62,13 @@ This ownership follows the Engine's existing connections to all three stores; th
 | `recommendationdb_engine` | `recommendationdb` | INSERT and SELECT on all Recommendation Store tables; required sequence access |
 | `recommendationdb_txn_processor` | `recommendationdb` | SELECT on `recommendation_outbox`, `account_recommendations`, `fee_request_recommendations`, `recommendation_eligibility_reasons`; UPDATE on `recommendation_outbox` |
 
-Backend and Mock Server runtime logins do not own schemas or run migrations.
+Flyway-managed triggers reject `UPDATE`, `DELETE`, and `TRUNCATE` on `accounts`,
+`account_attributes`, `fee_requests`, `account_recommendations`, `fee_request_recommendations`,
+and `recommendation_eligibility_reasons`. The triggers also reject `DELETE`, `TRUNCATE`, and changes
+to `batch_id` on both outbox tables for all roles. The granted outbox `UPDATE` permissions apply
+to current and future columns subject to those trigger rules.
 
-Existing database data and credentials need no preservation. Choose the simplest treatment; neither retaining nor deleting them is a requirement.
-
-The Engine initializes on every startup before becoming ready, reusing the Pricing Store URL
-with privileged initialization credentials. RDS or local PostgreSQL creates `pricingdb`. Engine
-creates the other two databases. Local containers use the same Engine-owned initialization and
-migration path as AWS.
+### AWS Start and Stop
 
 AWS Start leaves an already-running application unchanged. With the state bucket in place,
 one Terraform apply provisions infrastructure and credentials, creates or resumes RDS, and
@@ -48,13 +88,8 @@ deployment ID is unavailable, Start reports the failure before dispatching the o
 AWS Stop uses one full Terraform apply to scale ECS services to zero, remove the ALB and DNS
 alias, and stop RDS. ECS scale-down and RDS shutdown can run in parallel.
 
-Include Flyway-managed immutability triggers in this work. Allow inserts but reject UPDATE, DELETE, and TRUNCATE on `accounts`, `account_attributes`, `fee_requests`, `account_recommendations`, `fee_request_recommendations`, and `recommendation_eligibility_reasons`. Both `batch_outbox` and `recommendation_outbox` reject DELETE, TRUNCATE, and changes to `batch_id`, without role-based exceptions. Other columns retain the handoff's table-wide UPDATE grants, including future columns.
+### Verification
 
-Engine readiness means database initialization succeeded; pending work and downstream service availability do not block readiness. Existing delivery retry behavior remains unchanged. Retry extensions and transaction-processor implementation are outside this deployment work; provision the processor's database role from the handoff.
-
-No manual CloudShell operations or separate database-init ECS task are required. Verification must cover fresh deployment, startup with existing databases, the already-running no-op, initialization failure and corrected rerun, runtime grants, and the agreed immutability rules in local containers and AWS.
-
-## Verification
-
-The original initialization verification is recorded in the tickets. The revised Start and
-Stop flow, including fresh AWS provisioning and GitHub Actions dispatch, awaits user testing.
+The original initialization verification is recorded in the tickets. The verification plan covers fresh
+deployment, startup with existing databases, the already-running no-op, initialization failure
+and corrected rerun, runtime grants, and immutability rules in local containers and AWS.

@@ -524,42 +524,6 @@ function Wait-EngineDeployment {
     throw "Engine deployment $DeploymentId did not become healthy within 20 minutes."
 }
 
-function Wait-EngineStopped {
-    $deadline = [DateTime]::UtcNow.AddMinutes(20)
-    do {
-        $engine = Get-EngineService
-        if (-not ($engine.desiredCount -or $engine.runningCount -or $engine.pendingCount)) {
-            return
-        }
-        Write-Host 'Waiting for Engine to stop...'
-        Start-Sleep -Seconds 15
-    } while ([DateTime]::UtcNow -lt $deadline)
-    throw 'Engine did not stop within 20 minutes.'
-}
-
-function Wait-Services {
-    $deadline = [DateTime]::UtcNow.AddMinutes(20)
-    do {
-        $status = Get-AwsStatus
-        if ($status.Running) {
-            $resources = @(Get-StateResources)
-            foreach ($name in @('backend', 'dashboard', 'mock_server', 'engine')) {
-                $expected = Get-StateValue $resources 'aws_ecs_task_definition' $name
-                $actual = $status.Services | Where-Object {
-                    $_.serviceName -eq "pricing-$($name.Replace('_', '-'))-service"
-                }
-                if ($actual.taskDefinition -ne $expected.arn) {
-                    throw "The $name deployment rolled back or uses an unexpected task definition."
-                }
-            }
-            return
-        }
-        Write-Host 'Waiting for ECS services...'
-        Start-Sleep -Seconds 15
-    } while ([DateTime]::UtcNow -lt $deadline)
-    throw 'ECS did not reach the requested state within 20 minutes.'
-}
-
 function Invoke-AwsOperation {
     param([ValidateSet('Start', 'Stop', 'Destroy')][string]$Operation)
     $script:MenuAwsCheckedAt = [DateTime]::MinValue
@@ -632,16 +596,14 @@ function Invoke-AwsOperation {
                                 'ecs', 'update-service', '--cluster', $Cluster,
                                 '--service', $engine.serviceName, '--desired-count', '0'
                             ) | Out-Null
-                            Wait-EngineStopped
                         }
                     } catch {
-                        Write-Warning "Could not confirm Engine stopped: $($_.Exception.Message)"
+                        Write-Warning "Could not scale Engine to zero: $($_.Exception.Message)"
                     }
                 }
                 throw
             }
             Invoke-PeerDeployments
-            Wait-Services
             Write-Host "Dashboard: $AwsAppUrl"
         }
         'Stop' {

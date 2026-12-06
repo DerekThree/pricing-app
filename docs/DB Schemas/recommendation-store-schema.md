@@ -132,4 +132,4 @@ Both logins receive database CONNECT and schema USAGE. A separately configured i
 | PostgreSQL V6 | Restores the Fee Request immutability trigger. |
 | Repeatable PostgreSQL grants | Grants producer insert/read and downstream processor read/outbox-update permissions. |
 
-The final schema **does not contain `recommendation_batches`**. This document describes the resulting schema, not the original V1-only shape or application-layer validation. See [System Architecture](system-architecture.md) for the Pricing Engine → Recommendation Store → Transaction Processor flow.
+The Recommendation Outbox serves as the batch table. See [System Architecture](../system-architecture.md) for the Pricing Engine → Recommendation Store → Transaction Processor flow.

@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1520" height="760"
+     viewBox="0 0 1520 760" role="img" aria-labelledby="title desc">
+  <title id="title">Fresh AWS deployment</title>
+  <desc id="desc">PowerShell starts a fresh AWS deployment by initializing and applying Terraform.
+  For each app repository's main commit, it checks for a usable ECR image or CI artifact. If one
+  exists, it dispatches CD. Otherwise, it dispatches CI and waits for the CD run it triggers.
+  PowerShell deploys Engine first and verifies its new task is healthy and running the expected
+  image before deploying Backend, Mock Server, and Dashboard in parallel.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7"
+            markerHeight="7" orient="auto">
+      <path d="M0 0L10 5L0 10Z" fill="#586b86"/>
+    </marker>
+    <style>
+      text { font-family: 'Segoe UI', Arial, sans-serif; fill: #172639; }
+      .title { font-size: 34px; font-weight: 700; }
+      .section-title { font-size: 22px; font-weight: 700; }
+      .heading { font-size: 18px; font-weight: 700; }
+      .body { font-size: 16px; fill: #354960; }
+      .small { font-size: 14px; fill: #354960; }
+      .code { font-family: Consolas, monospace; font-size: 15px; fill: #2b4160; }
+      .canvas { fill: #f4f7fb; }
+      .panel { fill: #fff; stroke: #c5d0df; }
+      .github { fill: #eff5ff; stroke: #bfd0ed; }
+      .aws { fill: #fff6ea; stroke: #e6c5a0; }
+      .ready { fill: #edf8f6; stroke: #a7cbc4; }
+      .muted { fill: #f2f5f9; stroke: #d9e2ec; }
+      .connector, .arrow { fill: none; stroke: #586b86; stroke-width: 1.8; }
+      .arrow { marker-end: url(#arrow); }
+    </style>
+  </defs>
+
+  <rect width="1520" height="760" class="canvas"/>
+  <text x="40" y="57" class="title">Fresh AWS deployment</text>
+
+  <g aria-label="PowerShell option 3 startup order" transform="translate(0 -186)">
+    <rect x="36" y="276" width="1448" height="276" rx="16" class="panel"/>
+    <text x="60" y="310" class="section-title">PowerShell option 3 · Start app in AWS</text>
+    <text x="60" y="335" class="code">.\deploy\setup.ps1</text>
+
+    <rect x="60" y="356" width="254" height="166" rx="10" class="muted"/>
+    <text x="78" y="391" class="heading">Connect and initialize</text>
+    <text x="78" y="421" class="small">Authenticate to AWS</text>
+    <text x="78" y="443" class="small">Ensure the S3 state bucket</text>
+    <text x="78" y="465" class="small">Run terraform init</text>
+    <text x="78" y="487" class="small">Check state and AWS status</text>
+
+    <rect x="344" y="356" width="259" height="166" rx="10" class="aws"/>
+    <text x="362" y="391" class="heading">Apply Terraform</text>
+    <text x="362" y="421" class="small">Review and approve the local plan</text>
+    <text x="362" y="443" class="small">Create RDS, ALB, IAM, ECR, ECS</text>
+    <text x="362" y="465" class="small">Wait for RDS during apply</text>
+    <text x="362" y="487" class="small">ECS services start at zero tasks</text>
+
+    <rect x="633" y="356" width="286" height="166" rx="10" class="ready"/>
+    <text x="651" y="391" class="heading">Deploy Engine first</text>
+    <text x="651" y="421" class="small">Read the completed Engine CD deploy ID</text>
+    <text x="651" y="443" class="small">Wait for the ECS rollout to complete</text>
+    <text x="651" y="465" class="small">Check task health and image digest</text>
+
+    <rect x="949" y="356" width="261" height="166" rx="10" class="ready"/>
+    <text x="967" y="391" class="heading">Deploy peers in parallel</text>
+    <text x="967" y="421" class="small">Backend · Mock Server · Dashboard</text>
+    <text x="967" y="443" class="small">Run the CI/CD path for each</text>
+    <text x="967" y="465" class="small">Wait for all three CD runs</text>
+
+    <rect x="1240" y="356" width="220" height="166" rx="10" class="ready"/>
+    <text x="1258" y="391" class="heading">Print Dashboard URL</text>
+
+    <path d="M314 439H344" class="arrow"/>
+    <path d="M603 439H633" class="arrow"/>
+    <path d="M919 439H949" class="arrow"/>
+    <path d="M1210 439H1240" class="arrow"/>
+  </g>
+
+  <g aria-label="Workflow choice for Engine and each peer" transform="translate(0 -186)">
+    <rect x="36" y="573" width="1448" height="337" rx="16" class="panel"/>
+    <text x="60" y="609" class="section-title">How Start deploys each service</text>
+    <text x="1460" y="609" text-anchor="end" class="small">PowerShell waits for CD on either path.</text>
+
+    <rect x="60" y="680" width="345" height="151" rx="10" class="muted"/>
+    <text x="78" y="712" class="heading">PowerShell checks main</text>
+    <text x="78" y="741" class="body">Read the service’s main commit.</text>
+    <text x="78" y="765" class="body">Check ECR for that commit’s image.</text>
+    <text x="78" y="789" class="body">If absent, check for a matching CI artifact.</text>
+
+    <rect x="470" y="638" width="393" height="84" rx="10" class="github"/>
+    <text x="488" y="669" class="heading">Image or CI artifact available</text>
+    <text x="488" y="697" class="body">PowerShell dispatches CD directly.</text>
+
+    <rect x="470" y="752" width="393" height="126" rx="10" class="github"/>
+    <text x="488" y="783" class="heading">Neither available</text>
+    <text x="488" y="810" class="body">PowerShell dispatches CI and waits for it.</text>
+    <text x="488" y="834" class="body">CI tests, builds and uploads an image artifact.</text>
+    <text x="488" y="858" class="body">Successful CI triggers CD in Start mode.</text>
+
+    <rect x="928" y="651" width="532" height="216" rx="10" class="aws"/>
+    <text x="946" y="683" class="heading">GitHub Actions CD · Start mode</text>
+    <text x="946" y="712" class="body">Assume the AWS deploy role.</text>
+    <text x="946" y="736" class="body">Reuse the ECR image or push the image from the CI artifact.</text>
+    <text x="946" y="760" class="body">Set the ECR latest tag to the commit image.</text>
+    <text x="946" y="784" class="body">Update ECS, setting desired count to one when zero.</text>
+    <text x="946" y="814" class="small">Engine CD uploads its deployment ID as an artifact.</text>
+    <text x="946" y="838" class="small">Peer CD waits for ECS stability and verifies the running image.</text>
+
+    <path d="M405 755H437" class="connector"/>
+    <path d="M437 755V680H470" class="arrow"/>
+    <path d="M437 755V815H470" class="arrow"/>
+    <path d="M863 680H895V736H928" class="arrow"/>
+    <path d="M863 815H895V789H928" class="arrow"/>
+  </g>
+</svg>

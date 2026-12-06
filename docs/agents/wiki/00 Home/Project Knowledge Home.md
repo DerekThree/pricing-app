@@ -14,7 +14,7 @@ tags:
 This vault explains the implemented Pricing application for agents making features and changes. It connects the domain language to the code paths that enforce it.
 
 > [!important] Sources of truth
-> This wiki is a navigation and explanation layer. When it conflicts with an authoritative source, follow the authoritative source: the repository [CONTEXT.md](../../../../CONTEXT.md) for vocabulary, [ADRs](../../../ADR/) for accepted decisions, [openapi.yaml](../../../../pricing-backend/openapi.yaml) for the HTTP contract, migrations and code for implementation, and [Validations.md](../../../Validations.md) for the validation matrix.
+> Use the [domain glossary](../01%20Domain/CONTEXT.md) for vocabulary, [ADRs](../../../ADR/) for accepted decisions, provider contracts for API details, migrations and code for implementation, and the [validation matrix](../../../Validations.md) for validation ownership.
 
 ## Start with the task
 
@@ -28,7 +28,7 @@ This vault explains the implemented Pricing application for agents making featur
 | Change Pricing Plan data | [[03 Workflows/Configure Pricing]] |
 | Change Pricing Batch evaluation | [[03 Workflows/Evaluate a Pricing Batch]] |
 | Add or move validation | [[05 Reference/Validation and Integrity]] |
-| Work on future distributed processing | [[05 Reference/Current and Planned System]] |
+| Check implemented batch processing and delivery | [[05 Reference/Current and Planned System]] |
 
 ## Fast mental model
 
@@ -88,7 +88,8 @@ See [[05 Reference/Current and Planned System]] for implemented and planned beha
 | `pricing-dashboard/` | React Router SPA, screens and forms, generated TypeScript client, Playwright tests |
 | `docs/ADR/` | Accepted architectural and domain decisions |
 | `docs/Validations.md` | Cross-layer validation ownership and expected errors |
-| `docs/planned-system-architecture.md` | Design-in-progress for later distributed processing |
+| [System Architecture](../../../system-architecture.md) | Service boundaries, processing, and recovery |
+| [Simulator Architecture](../../../simulator-architecture.md) | Mock services, Simulator integration, and result delivery |
 | `.scratch/` | Local feature specs and implementation tickets; conventions are in [issue-tracker.md](../../issue-tracker.md) |
 
 ## Knowledge graphs

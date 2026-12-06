@@ -11,6 +11,15 @@
 - Issues and specs: `docs/agents/issue-tracker.md`.
 - Contracts, code, migrations, tests, domain context, ADRs, `docs/Validations.md`, and source tickets remain authoritative for their own facts.
 
+## AWS startup
+
+- Engine, Backend, and Mock Server cannot run without the database.
+  When they are running and healthy at AWS startup, RDS is running.
+  Use that service health as the database-readiness signal in startup code.
+- Engine, Backend, and Mock Server cannot run without the database.
+  When they are running and healthy at AWS startup, RDS is running.
+  Apply that rule in deployment docs and diagrams, with the RDS provisioning wait in Terraform apply.
+
 ## Testing
 
 - Use H2 for tests unless Testcontainers are needed.

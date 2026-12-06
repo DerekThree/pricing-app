@@ -118,10 +118,10 @@ JPA repositories and separate local store transactions.
 
 The engine owns transport- and JPA-independent records:
 
-- [RuleEngineAccountBatch.java](../../../../pricing-engine/src/main/java/com/pricing/engine/RuleEngineAccountBatch.java) for input;
+- [RuleEngineAccountBatch.java](../../../../pricing-engine/src/main/java/com/pricing/engine/ruleEngine/RuleEngineAccountBatch.java) for input;
 - [Pricing.java](../../../../pricing-engine/src/main/java/com/pricing/engine/ruleEngine/Pricing.java) for immutable pricing data;
 - [RuleEngineReocmmendationBatch.java](../../../../pricing-engine/src/main/java/com/pricing/engine/ruleEngine/RuleEngineReocmmendationBatch.java) for statuses and Pricing Decisions;
-- [PrototypeRuleEngine.java](../../../../pricing-engine/src/main/java/com/pricing/engine/PrototypeRuleEngine.java) as the implementation.
+- [RuleEngine.java](../../../../pricing-engine/src/main/java/com/pricing/engine/ruleEngine/RuleEngine.java) as the evaluator.
 
 `PricingRepository` loads the engine's immutable pricing data. It filters candidate
 Pricing Plans in SQL by submitted Pricing Dates, then Java performs exact Region and Pricing Plan
@@ -147,8 +147,8 @@ Database constraint names are part of error mapping. A migration that renames a 
 
 ## Test layers
 
-- In `pricing-engine/`, moved `PrototypeRuleEngineTests` cover in-memory evaluation and moved
-  `PricingRepositoryH2Tests` cover pricing data snapshots against H2 and server startup.
+- In `pricing-engine/`, `RuleEngineTests` cover in-memory evaluation. `PricingRepositoryH2Tests`
+  cover pricing data snapshots, and `Phase1StartupH2Tests` cover startup recovery.
 - Spring Boot and MockMvc API tests exercise contracts, services, JPA mappings, errors, and end-to-end pricing data behavior against H2 in PostgreSQL compatibility mode.
 - Testcontainers PostgreSQL tests cover exclusion constraints, PostgreSQL migrations, pricing data filtering, query shape, and `REPEATABLE_READ` snapshot behavior.
 - `OpenApiContractAlignmentTests` checks the served contract boundary.

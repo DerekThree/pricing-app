@@ -64,6 +64,9 @@ listener and rules, and the `www` alias. The ACM certificate and validation CNAM
 **Start** recreates the ALB, attaches the existing certificate, and points the `www` alias to
 the new ALB. Use the same application URL after each Start.
 
+Engine, Backend, and Mock Server cannot run without the database.
+When they are running and healthy at AWS startup, RDS is running.
+
 For the certificate in this setup, ACM managed renewal requires the validation CNAME to remain
 in public DNS and the certificate to be in use by an AWS service. After an extended Stop,
 check the certificate's status and expiration in ACM in `us-east-1` before relying on it.

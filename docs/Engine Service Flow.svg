@@ -1,0 +1,266 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="1428"
+     viewBox="54 -180 1120 1428" role="img" aria-labelledby="title desc">
+  <title id="title">Engine Service Flow</title>
+  <desc id="desc">Engine startup, worker processing, and wake-up flow.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7"
+            markerHeight="7" orient="auto">
+      <path d="M0 0L10 5L0 10Z" fill="#465b74"/>
+    </marker>
+    <path id="bell-body" d="M-18 -70 C-18 -81 -10 -89 0 -89 C10 -89 18 -81 18 -70
+                           C52 -63 76 -37 76 -9 V13 Q76 36 88 49 Q93 54 89 59 Q87 61 82 61
+                           H-82 Q-87 61 -89 59 Q-93 54 -88 49 Q-76 36 -76 13 V-9
+                           C-76 -37 -52 -63 -18 -70Z"/>
+    <path id="bell-clapper" d="M-15 61a15 15 0 0 0 30 0Z"/>
+    <style>
+      .canvas { fill: #f4f7fb; }
+      text { font-family: 'Segoe UI', Arial, sans-serif; text-anchor: middle; fill: #000; }
+      .title { font-size: 34px; font-weight: 700; text-anchor: start; fill: #172639; }
+      .subtitle { font-size: 16px; text-anchor: start; fill: #354960; }
+      .code { font-family: Consolas, monospace; font-size: 15px; fill: #2b4160; }
+      .panel { fill: #fff; stroke: #c5d0df; }
+      .node text { font-size: 16px; }
+      .shape, .rim { stroke-width: 1.5; }
+      .rim { fill: none; }
+      .service .shape { fill: #e9eff9; }
+      .service .shape, .service .rim { stroke: #bbcce9; }
+      .upstream .shape { fill: #e8f2ea; }
+      .upstream .shape, .upstream .rim { stroke: #b3d0b9; }
+      .downstream .shape { fill: #f9eaea; }
+      .downstream .shape, .downstream .rim { stroke: #e2bbbd; }
+      .edge { fill: none; stroke: #465b74; stroke-width: 1.65; stroke-linejoin: round;
+              marker-end: url(#arrow); }
+      .async { stroke-dasharray: 6 5; }
+      .edge-label { font-size: 14px; }
+      .edge-label.start { text-anchor: start; }
+      .legend text { font-size: 14px; text-anchor: start; }
+      .legend-panel { fill: #fffff0; stroke: #e6c5a0; }
+      .legend-divider { stroke: #c5d0df; }
+      .legend-symbol { fill: #f2f5f9; stroke: #000; stroke-width: 1.2; }
+    </style>
+  </defs>
+
+  <rect x="54" y="-180" width="1120" height="1428" class="canvas"/>
+  <text x="80" y="-134" class="title">Engine Service Flow</text>
+  <text x="80" y="-104" class="subtitle"><tspan class="code">Account batch processing</tspan> ·
+    Service startup and HTTP wake-ups</text>
+  <rect x="76" y="-76" width="1076" height="1302" rx="16" class="panel"/>
+
+  <g class="legend" aria-label="Legend">
+    <rect x="104" y="-48" width="1020" height="60" rx="10" class="legend-panel"/>
+    <path d="M510.3 -33V-3" class="legend-divider"/>
+
+    <g class="service" transform="translate(144.3 -18)">
+      <circle cx="9" cy="0" r="8" class="shape"/>
+      <text x="28" y="5">Engine</text>
+    </g>
+    <g class="upstream" transform="translate(255.3 -18)">
+      <circle cx="9" cy="0" r="8" class="shape"/>
+      <text x="28" y="5">Upstream</text>
+    </g>
+    <g class="downstream" transform="translate(383.5 -18)">
+      <circle cx="9" cy="0" r="8" class="shape"/>
+      <text x="28" y="5">Downstream</text>
+    </g>
+
+    <g transform="translate(531 -18)">
+      <rect y="-9" width="30" height="18" class="legend-symbol"/>
+      <text x="42" y="5">Business logic</text>
+    </g>
+    <g transform="translate(700.8 -18)">
+      <polygon points="0,0 8,-12 8,-8 32,-8 32,-12 40,0 32,12 32,8 8,8 8,12" class="legend-symbol"/>
+      <text x="52" y="5">Decision</text>
+    </g>
+    <g transform="translate(846.7 -18)">
+      <g class="legend-symbol">
+        <path d="M0 -7a15 4 0 0 1 30 0V7a15 4 0 0 1-30 0Z"/>
+        <path d="M0 -7a15 4 0 0 0 30 0" class="rim"/>
+      </g>
+      <text x="42" y="5">Database</text>
+    </g>
+    <g transform="translate(986.7 -18)">
+      <g class="legend-symbol" transform="translate(15 1) scale(.15)" style="stroke-width: 8;">
+        <use href="#bell-clapper"/>
+        <use href="#bell-body"/>
+      </g>
+      <text x="42" y="5">Wake up</text>
+    </g>
+  </g>
+
+  <g aria-label="Arrows">
+    <path data-from="START" data-to="PENDING" d="M588 96V129" class="edge"/>
+    <path data-from="PENDING" data-to="WORKERS" d="M588 200V249" class="edge"/>
+    <path data-from="PENDING" data-to="STARTPOST" d="M766 165H903" class="edge async"/>
+    <text x="831" y="151" data-edge="PENDING-STARTPOST" class="edge-label">Yes, async POST</text>
+
+    <path data-from="HTTP" data-to="ADD" d="M236 215V249" class="edge"/>
+    <path data-from="ADD" data-to="CLAIM" d="M236 310V374H427.3" class="edge"/>
+    <path data-from="WORKERS" data-to="CLAIM" d="M588 310V359" class="edge"/>
+    <path data-from="MARK" data-to="CLAIM" d="M236 478V422H427.3" class="edge"/>
+
+    <path data-from="CLAIM" data-to="EXISTS" d="M588 436V478" class="edge"/>
+    <text x="600" y="461" data-edge="CLAIM-EXISTS" class="edge-label start">Yes</text>
+    <path data-from="CLAIM" data-to="IDLE" d="M768 398H895" class="edge"/>
+    <text x="832" y="384" data-edge="CLAIM-IDLE" class="edge-label">No</text>
+
+    <path data-from="EXISTS" data-to="MARK" d="M386 515H353" class="edge"/>
+    <text x="369" y="501" data-edge="EXISTS-MARK" class="edge-label">Yes</text>
+    <path data-from="EXISTS" data-to="LOAD" d="M588 551V585" class="edge"/>
+    <text x="600" y="573" data-edge="EXISTS-LOAD" class="edge-label start">No</text>
+
+    <path data-from="LOAD" data-to="LOAD_CONFIG" d="M588 660V699" class="edge"/>
+    <path data-from="LOAD_CONFIG" data-to="PRICE" d="M588 774V813" class="edge"/>
+    <path data-from="PRICE" data-to="ERROR" d="M588 870V908" class="edge"/>
+
+    <path data-from="ERROR" data-to="RECORD" d="M747 949H848" class="edge"/>
+    <text x="798" y="935" data-edge="ERROR-RECORD" class="edge-label">Yes, non-DB</text>
+    <path data-from="ERROR" data-to="SAVE" d="M588 988V1029" class="edge"/>
+    <text x="600" y="1012" data-edge="ERROR-SAVE" class="edge-label start">No</text>
+
+    <path data-from="SAVE" data-to="MARK" d="M432 1069H236V559" class="edge"/>
+    <path data-from="SAVE" data-to="NOTIFY" d="M744 1069H864V1124H903" class="edge async"/>
+    <text x="804" y="1055" data-edge="SAVE-NOTIFY" class="edge-label">Async POST</text>
+  </g>
+
+  <g id="START" class="node service">
+    <rect x="468" y="44" width="240" height="52" class="shape"/>
+    <text x="588" y="76">Service startup</text>
+  </g>
+
+  <g id="PENDING" class="node downstream">
+    <polygon points="410,165 454,116 454,130 722,130 722,116 766,165 722,214 722,200 454,200 454,214"
+             class="shape"/>
+    <text x="588" y="160">
+      <tspan x="588">Pending batch in</tspan>
+      <tspan x="588" dy="21">Recommendation Store?</tspan>
+    </text>
+  </g>
+
+  <g id="WORKERS" class="node service">
+    <rect x="468" y="250" width="240" height="60" class="shape"/>
+    <text x="588" y="286">Start up to 3 workers</text>
+  </g>
+
+  <g id="STARTPOST" class="node downstream">
+    <use href="#bell-clapper" x="980" y="165" class="shape"/>
+    <use href="#bell-body" x="980" y="165" class="shape"/>
+    <text x="980" y="167">
+      <tspan x="980">Send a wake-up</tspan>
+      <tspan x="980" dy="21">to Transaction</tspan>
+      <tspan x="980" dy="21">Processor</tspan>
+    </text>
+  </g>
+
+  <g id="HTTP" class="node upstream">
+    <use href="#bell-clapper" x="236" y="139" class="shape"/>
+    <use href="#bell-body" x="236" y="139" class="shape"/>
+    <text x="236" y="141">
+      <tspan x="236">Wake-up received</tspan>
+      <tspan x="236" dy="21">from Account</tspan>
+      <tspan x="236" dy="21">Processor</tspan>
+    </text>
+  </g>
+
+  <g id="ADD" class="node service">
+    <rect x="118" y="250" width="236" height="60" class="shape"/>
+    <text x="236" y="275">
+      <tspan x="236">Start 1 worker</tspan>
+      <tspan x="236" dy="21">if capacity</tspan>
+    </text>
+  </g>
+
+  <g id="CLAIM" class="node upstream">
+    <polygon points="408,398 452,346 452,360 724,360 724,346 768,398 724,450 724,436 452,436 452,450"
+             class="shape"/>
+    <text x="588" y="404">Pending batch in Account Store?</text>
+  </g>
+
+  <g id="IDLE" class="node service">
+    <polygon points="938,325.254 1022,325.254 1064,398 1022,470.746 938,470.746 896,398"
+             class="shape"/>
+    <text x="980" y="393">
+      <tspan x="980">Release worker</tspan>
+      <tspan x="980" dy="21">and exit</tspan>
+    </text>
+  </g>
+
+  <g id="EXISTS" class="node downstream">
+    <polygon points="386,515 434,465 434,479 742,479 742,465 790,515 742,565 742,551 434,551 434,565"
+             class="shape"/>
+    <text x="588" y="510">
+      <tspan x="588">Batch already processed and saved</tspan>
+      <tspan x="588" dy="21">in Recommendation Store?</tspan>
+    </text>
+  </g>
+
+  <g id="MARK" class="node upstream">
+    <path d="M120 489a116 11 0 0 1 232 0v58a116 11 0 0 1-232 0Z" class="shape"/>
+    <path d="M120 489a116 11 0 0 0 232 0" class="rim"/>
+    <text x="236" y="521">
+      <tspan x="236">Mark batch processed</tspan>
+      <tspan x="236" dy="21">in Account Store</tspan>
+    </text>
+  </g>
+
+  <g id="LOAD" class="node upstream">
+    <path d="M438 597a150 11 0 0 1 300 0v52a150 11 0 0 1-300 0Z" class="shape"/>
+    <path d="M438 597a150 11 0 0 0 300 0" class="rim"/>
+    <text x="588" y="625">
+      <tspan x="588">Load batch from</tspan>
+      <tspan x="588" dy="21">Account Store</tspan>
+    </text>
+  </g>
+
+  <g id="LOAD_CONFIG" class="node service">
+    <path d="M420 711a168 11 0 0 1 336 0v52a168 11 0 0 1-336 0Z" class="shape"/>
+    <path d="M420 711a168 11 0 0 0 336 0" class="rim"/>
+    <text x="588" y="739">
+      <tspan x="588">Load pricing configuration</tspan>
+      <tspan x="588" dy="21">from Pricing Store</tspan>
+    </text>
+  </g>
+
+  <g id="PRICE" class="node service">
+    <rect x="420" y="814" width="336" height="56" class="shape"/>
+    <text x="588" y="848">Process batch using the Rule Engine</text>
+  </g>
+
+  <g id="ERROR" class="node service">
+    <polygon points="429,949 473,895 473,909 703,909 703,895 747,949 703,1002 703,988 473,988 473,1002"
+             class="shape"/>
+    <text x="588" y="944">
+      <tspan x="588">Evaluation throws</tspan>
+      <tspan x="588" dy="21">an exception?</tspan>
+    </text>
+  </g>
+
+  <g id="RECORD" class="node upstream">
+    <path d="M849 909a131 12 0 0 1 262 0v80a131 12 0 0 1-262 0Z" class="shape"/>
+    <path d="M849 909a131 12 0 0 0 262 0" class="rim"/>
+    <text x="980" y="940">
+      <tspan x="980">Mark batch as error in</tspan>
+      <tspan x="980" dy="21">Account Store, excluding</tspan>
+      <tspan x="980" dy="21">from future processing</tspan>
+    </text>
+  </g>
+
+  <g id="SAVE" class="node downstream">
+    <path d="M432 1041a156 11 0 0 1 312 0v56a156 11 0 0 1-312 0Z" class="shape"/>
+    <path d="M432 1041a156 11 0 0 0 312 0" class="rim"/>
+    <text x="588" y="1069">
+      <tspan x="588">Save processed batch in</tspan>
+      <tspan x="588" dy="21">Recommendation Store</tspan>
+    </text>
+  </g>
+
+  <g id="NOTIFY" class="node downstream">
+    <use href="#bell-clapper" x="980" y="1124" class="shape"/>
+    <use href="#bell-body" x="980" y="1124" class="shape"/>
+    <text x="980" y="1126">
+      <tspan x="980">Send a wake-up</tspan>
+      <tspan x="980" dy="21">to Transaction</tspan>
+      <tspan x="980" dy="21">Processor</tspan>
+    </text>
+  </g>
+
+</svg>

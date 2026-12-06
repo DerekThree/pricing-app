@@ -10,7 +10,7 @@ tags:
 
 # Domain vocabulary
 
-The canonical definitions live in the repository [CONTEXT.md](../../../../CONTEXT.md). This note keeps the same vocabulary close to the rest of the vault and emphasizes how the terms connect. If wording diverges, the repository `CONTEXT.md` wins.
+This glossary defines the project's domain vocabulary. See [Domain Docs](../../domain.md) for how to use it alongside ADRs and implementation sources.
 
 ## Pricing data
 

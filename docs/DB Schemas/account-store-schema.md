@@ -62,7 +62,7 @@ erDiagram
 
 - Foreign key: `fk_account_attributes_account`; no explicit `ON DELETE` action.
 - Check constraint `chk_account_attributes_scalar` requires `jsonb_typeof(value)` to be `string`, `number`, or `boolean`. SQL NULL and JSON null are rejected.
-- **Current migration caveat:** The Mock Account Processor design specifies unique (`account_id`, `code`), but the actual V1-V2 migrations do **not** define that unique constraint. The database schema therefore does not enforce it.
+- The submission design calls for unique (`account_id`, `code`) pairs. The current database schema permits duplicate codes within an account.
 
 ### `fee_requests`
 
@@ -125,4 +125,4 @@ Both logins receive database CONNECT and schema USAGE. Initialization uses a sep
 | PostgreSQL V3 | Adds immutable-data triggers, retains outbox rows, and protects batch identity. |
 | Repeatable PostgreSQL grants | Grants producer read/insert and engine read/outbox-update permissions. |
 
-This document describes **database-enforced** behavior, not all API validation or application-layer rules. The planned contract and persistence decisions are documented in [Mock Account Processor design](../mock-account-processor-design.md). The surrounding flow appears in [System Architecture](../system-architecture.md).
+See the [Mock Account Processor](../simulator-architecture.md#mock-account-processor) for submission and persistence behavior and [System Architecture](../system-architecture.md) for the surrounding flow.
