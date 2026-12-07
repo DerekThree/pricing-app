@@ -124,7 +124,7 @@ The phased reads run in a read-only `REPEATABLE_READ` transaction. Evaluation be
 
 The Mock Transaction Processor forwards persisted recommendations to the Dashboard over WebSocket.
 Financial transaction posting belongs to the external Transaction Processor. See
-[Simulator Architecture](../../../simulator-architecture.md#result-delivery) for the mock's delivery behavior.
+[Result delivery](../../../../README.md#result-delivery) for the mock's delivery behavior.
 
 ## Primary implementation entry points
 

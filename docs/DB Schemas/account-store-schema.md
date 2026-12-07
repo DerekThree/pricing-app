@@ -125,4 +125,4 @@ Both logins receive database CONNECT and schema USAGE. Initialization uses a sep
 | PostgreSQL V3 | Adds immutable-data triggers, retains outbox rows, and protects batch identity. |
 | Repeatable PostgreSQL grants | Grants producer read/insert and engine read/outbox-update permissions. |
 
-See the [Mock Account Processor](../simulator-architecture.md#mock-account-processor) for submission and persistence behavior and [System Architecture](../system-architecture.md) for the surrounding flow.
+See [Batch submission](../../README.md#batch-submission) for submission and persistence behavior and the [simulated accounts processing workflow](../../README.md#3-simulated-accounts-processing-workflow) for the surrounding flow.

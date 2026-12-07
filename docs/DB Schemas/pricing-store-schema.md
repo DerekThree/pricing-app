@@ -7,6 +7,8 @@ This document describes the final database schema produced by the Flyway migrati
 
 The Engine loads both locations for PostgreSQL. H2 tests use the portable migrations. PostgreSQL enforces the overlap exclusion constraint and applies the runtime grants.
 
+Foreign keys without an `ON DELETE` clause use the database default.
+
 ## Schema overview
 
 The schema contains:
@@ -37,6 +39,8 @@ erDiagram
     FEES ||--o{ FEE_PRODUCT_TYPES : applies_to
 
     ACCOUNT_ATTRIBUTES ||--o{ ELIGIBILITY_REASON_CONDITIONS : evaluates
+
+    INVITATIONS
 ```
 
 ## Reference tables
@@ -243,10 +247,19 @@ The product and region foreign keys have no explicit delete action.
 
 ## Invitation access
 
-The `invitations` table stores the invitation UUID, reference, unique token hash, expiry,
-`revoked` flag, and nullable `last_accessed_at` timestamp. The Backend can read, insert, and delete
-invitations and update `last_accessed_at`. The Mock Server's invitation login can read the table.
-[Invitation migration](../../pricing-engine/src/main/resources/db/migration/V26__create_invitations.sql)
+### `invitations`
+
+| Column | Type | Null | Rules |
+|---|---|---:|---|
+| `id` | `uuid` | No | Primary key |
+| `reference` | `text` | No | |
+| `token_hash` | `varchar(64)` | No | Unique |
+| `expires_at` | `timestamp with time zone` | No | |
+| `revoked` | `boolean` | No | |
+| `last_accessed_at` | `timestamp with time zone` | Yes | |
+
+- The Backend can read, insert, and delete invitations and update `last_accessed_at`.
+- The Mock Server's invitation login can read invitations.
 
 ## Constraint and index summary
 
@@ -263,22 +276,3 @@ Flyway defines the following database-enforced invariants:
 - a plan fee cannot link the same eligibility reason more than once.
 
 Primary keys, unique constraints, and the PostgreSQL exclusion constraint create their supporting indexes. The migrations do not define additional standalone indexes.
-
-## Migration history affecting the final shape
-
-| Migration | Final-schema effect |
-|---|---|
-| V1-V4 | Created the core reference/region tables, replaced code-based links with IDs, and changed pricing-plan periods to dates ending at `active_through`. |
-| V5-V8 | Added account attributes, eligibility reasons and conditions, and fees; renamed product `account_type` to `product_type`. |
-| V9-V10 | Moved fee applicability to a membership table and added the `CD` product type. |
-| V11-V13 | Expanded business codes to 25 characters and established `fees.fee_type` as `FLAT` or `PERCENT`. |
-| V14-V16 | Added plan fees and reason links, restricted deletion of referenced definitions, and initially required positive amounts. |
-| PostgreSQL V17 | Added the inclusive active-period overlap exclusion constraint. |
-| V18-V19 | Required ordered active dates and changed the amount rule from positive to non-negative. |
-| V20-V22 | Backfilled empty product-type memberships and added account-attribute applicability. |
-| V23 | Added identity keys to eligibility conditions, allowing duplicate reason/attribute/operator combinations. |
-| V24 | Removed membership ordering and made owner/product-type pairs the primary keys. |
-| V25 | Seeded pricing data required by the Simulator. |
-| V26 | Created the `invitations` table. |
-
-This document describes the resulting schema, not application-layer validation or JPA behavior. Where a foreign key has no `ON DELETE` clause, the migrations leave deletion behavior to the database default.

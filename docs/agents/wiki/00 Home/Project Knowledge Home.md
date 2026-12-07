@@ -89,7 +89,7 @@ See [[05 Reference/Current and Planned System]] for implemented and planned beha
 | `docs/ADR/` | Accepted architectural and domain decisions |
 | `docs/Validations.md` | Cross-layer validation ownership and expected errors |
 | [System Architecture](../../../system-architecture.md) | Service boundaries, processing, and recovery |
-| [Simulator Architecture](../../../simulator-architecture.md) | Mock services, Simulator integration, and result delivery |
+| [Simulated accounts processing workflow](../../../../README.md#3-simulated-accounts-processing-workflow) | Mock services, Simulator integration, and result delivery |
 | `.scratch/` | Local feature specs and implementation tickets; conventions are in [issue-tracker.md](../../issue-tracker.md) |
 
 ## Knowledge graphs
