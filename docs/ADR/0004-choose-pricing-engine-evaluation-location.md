@@ -33,4 +33,4 @@ Filtering Plans in PostgreSQL cuts transfer where it is expected to matter most.
 - The SQL active-period filter and Java's exact Pricing Plan selection must remain aligned.
 - Java pricing-rule tests use an in-memory repository. SQL filtering, mapping, bulk loading, and snapshot consistency need PostgreSQL integration tests.
 - Snapshot consistency applies within one invocation. Consistency across chunks and the placement of persisted batches and decisions are outside this ADR.
-- Later ADRs cover [HTTP wake-ups](0005-Use-HTTP-for-batch-ready-notifications.md) and [database initialization and migrations](0009-automate-aws-and-postgresql-initialization.md). System Architecture describes [parallel processing and recovery](../system-architecture.md#5-pricing-engine).
+- Later ADRs cover [HTTP wake-ups](0005-Use-HTTP-for-batch-ready-notifications.md) and [database initialization and migrations](0009-automate-aws-and-postgresql-initialization.md). System Architecture describes [parallel processing and recovery](../system-architecture.md#4-pricing-engine).
